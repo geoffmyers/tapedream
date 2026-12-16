@@ -92,12 +92,15 @@ public:
     // True while the gate changes the audio (on, or still ramping out after being switched off).
     bool active() const { return on_ || mix_.active() || mix_.current() != 0.0f; }
 
-    // Gates `n` samples in place; `beatPos` is the beat position of the first sample.
-    void process(float* l, float* r, int n, double beatPos, double bpm) {
+    // Gates `n` samples in place. `cellBeat0` is the beat position of the control cell's first sample and
+    // `cellOffset` the index of the first of these samples within the cell: the position of sample i is
+    // cellBeat0 + (cellOffset + i) * perSample, one multiplication, so it does not depend on where a host block boundary falls.
+    void process(float* l, float* r, int n, double beatPos, double bpm) { process(l, r, n, beatPos, 0, bpm); }   // beatPos = the first sample's position
+    void process(float* l, float* r, int n, double cellBeat0, int cellOffset, double bpm) {
         if (!active()) { snap_ = true; return; }
         const double perSample = bpm / (60.0 * static_cast<double>(sr_));
         for (int i = 0; i < n; ++i) {
-            const float target = gateAt(beatPos + perSample * static_cast<double>(i), bpm);
+            const float target = gateAt(cellBeat0 + perSample * static_cast<double>(cellOffset + i), bpm);
             if (snap_) { gain_ = target; snap_ = false; }
             else {
                 const float dlt = target - gain_;

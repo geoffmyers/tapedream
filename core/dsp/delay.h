@@ -17,9 +17,16 @@ public:
         mask_ = cap - 1;
         maxDelay_ = static_cast<float>(cap - 3);
         pos_ = 0;
+        written_ = 0;
     }
-    void clear() { for (float& v : buf_) v = 0.0f; pos_ = 0; }
-    void write(float x) { pos_ = (pos_ + 1) & mask_; buf_[static_cast<size_t>(pos_)] = x; }
+    // O(1): the buffer is not touched. A read older than the writes since the clear returns exactly 0.0f, as a
+    // zeroed buffer would (a fresh-deck reset clears megabytes inside one audio block otherwise).
+    void clear() { pos_ = 0; written_ = 0; }
+    void write(float x) {
+        pos_ = (pos_ + 1) & mask_;
+        buf_[static_cast<size_t>(pos_)] = x;
+        if (written_ <= mask_) ++written_;
+    }
     int capacity() const { return mask_ + 1; }
 
     float readLinear(float d) const {
@@ -43,10 +50,12 @@ public:
     }
 
 private:
-    float at(int k) const { return buf_[static_cast<size_t>((pos_ - k) & mask_)]; }
+    // The sample written k writes ago; 0 for anything older than the first write since the clear (the first write
+    // is at k = written_ - 1; before any write the logical content is all zero).
+    float at(int k) const { return k < written_ ? buf_[static_cast<size_t>((pos_ - k) & mask_)] : 0.0f; }
     float clampDelay(float d, float lo) const { return d < lo ? lo : (d > maxDelay_ ? maxDelay_ : d); }
     std::vector<float> buf_;
-    int mask_ = 0, pos_ = 0;
+    int mask_ = 0, pos_ = 0, written_ = 0;
     float maxDelay_ = 0.0f;
 };
 

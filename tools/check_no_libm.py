@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fail if anything under core/ calls a libm transcendental (determinism rule).
 
-Banned: sin cos tan exp exp2 log log2 log10 pow tanh sinh cosh atan atan2 (std:: or C, f suffix).
+Banned: sin cos tan exp exp2 log log2 log10 pow tanh sinh cosh atan atan2 asin acos asinh acosh atanh expm1 log1p
+cbrt hypot erf erfc tgamma lgamma (std:: or C, f or l suffix).
 Allowed (IEEE-exact): sqrt floor fabs fmin fmax round frexp ldexp. Comments and string
 literals are ignored, so documentation may name the banned functions.
 Usage: check_no_libm.py [core_dir]   (exit 1 on any finding)
@@ -10,7 +11,9 @@ import re
 import sys
 from pathlib import Path
 
-BANNED = re.compile(r"\b(?:std::|::)?(?:sin|cos|tan|exp|exp2|log|log2|log10|pow|tanh|sinh|cosh|atan|atan2)f?\s*\(")
+BANNED = re.compile(r"\b(?:std::|::)?(?:sin|cos|tan|exp|exp2|log|log2|log10|pow|tanh|sinh|cosh|atan|atan2"
+                    r"|asin|acos|asinh|acosh|atanh|expm1|log1p|cbrt|hypot|erf|erfc|tgamma|lgamma)[fl]?\s*\(")
+SOURCE_SUFFIXES = (".h", ".hpp", ".hh", ".cpp", ".cc", ".cxx")
 STRIP = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"', re.S)
 
 
@@ -27,7 +30,7 @@ def scan_text(text):
 def scan_tree(core_dir):
     findings = []
     for f in sorted(Path(core_dir).rglob("*")):
-        if f.suffix in (".h", ".cpp") and f.is_file():
+        if f.suffix in SOURCE_SUFFIXES and f.is_file():
             for line, text in scan_text(f.read_text()):
                 findings.append((str(f), line, text))
     return findings

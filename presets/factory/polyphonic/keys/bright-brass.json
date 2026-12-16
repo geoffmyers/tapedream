@@ -1,0 +1,28 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Bright Brass",
+  "author": "Tapedream",
+  "tags": ["brass", "key", "clean", "bright", "poly"],
+  "notes": "A clean, bright analog poly brass: two saws, a filter that swells open as each note starts, a delayed vibrato and almost no tape, so the synth stands on its own. Playing harder opens the filter (velocity), and pressing into the key after you play opens it further (aftertouch). The mod wheel adds vibrato. Tape wear is zero.",
+  "params": {
+    "age": 0, "dream": 0.15,
+    "osc1_saw": 1, "osc1_pulse": 0, "osc1_sub": 0,
+    "osc2_wave": "saw", "osc2_level": 0.9, "osc2_fine": 6,
+    "poly_mode": "poly", "drift": 0.15, "voice_variance": 0.3,
+    "modwheel_dest": "vibrato", "aftertouch_cutoff": 0.7,
+    "hpf": 60, "cutoff": 850, "resonance": 0.1, "filter_drive": 0.1, "filter_env": 0.55, "key_track": 0.6, "filter_velocity": 0.8,
+    "fenv_attack": 0.07, "fenv_decay": 0.35, "fenv_sustain": 0.55, "fenv_release": 0.25,
+    "aenv_attack": 0.04, "aenv_decay": 0.2, "aenv_sustain": 0.9, "aenv_release": 0.18, "amp_velocity": 0.6,
+    "lfo1_shape": "sine", "lfo1_rate": 5.5, "lfo1_delay": 0.5,
+    "mod1_src": "lfo1", "mod1_dst": "pitch", "mod1_amount": 0.03,
+    "mod2_src": "velocity", "mod2_dst": "cutoff", "mod2_amount": 0.15,
+    "mod3_src": "note_random", "mod3_dst": "pitch", "mod3_amount": 0.01,
+    "chorus_mode": "I", "chorus_mix": 0.25,
+    "echo_mix": 0,
+    "reverb_size": 0.5, "reverb_decay": 1.8, "reverb_damping": 0.5, "reverb_mix": 0.18,
+    "tape_drive": 0.3, "tape_bump": 0.3, "tape_hf_loss": 0.3, "tape_wow": 0.3, "tape_flutter": 0.2, "tape_drift": 0.2,
+    "tape_sag": 0, "tape_dropouts": 0,
+    "master_gain": -0.3
+  }
+}

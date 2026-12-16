@@ -13,6 +13,7 @@
 #include "fx/tracking.h"
 #include "fx_off.h"
 #include "tapedream/engine.h"
+#include "test_util.h"
 
 using namespace td;
 
@@ -244,7 +245,7 @@ TEST_CASE("cc80_triggers_stop") {
         e->process(l.data(), r.data(), 512, ev.data(), static_cast<int>(ev.size()));
         all.insert(all.end(), l.begin(), l.end());
         minSpeed = std::min(minSpeed, e->tapeStopSpeed());
-        if (pos == 48000 * 3) CHECK(e->tapeStopSpeed() == 0.0f);   // 2 s after the press: standstill (stop time 1.2 s)
+        if (pos >= 48000 * 3 && pos < 48000 * 3 + 512) CHECK(e->tapeStopSpeed() == 0.0f);   // 2 s after the press: standstill (stop time 1.2 s); pos is a multiple of 512, so 144000 itself is never visited
     }
     CHECK(minSpeed == 0.0f);
     CHECK(rmsDb(all, 24000, 48000) > -50.0);                        // playing before the press
@@ -270,9 +271,127 @@ TEST_CASE("tape_stop_hiss_follows_speed_but_hum_does_not") {
     CHECK(std::fabs(noiseDb(0.0f, 1.0f, 0.1f) - noiseDb(0.0f, 1.0f, 1.0f)) < 0.01);
 }
 
+// Task 21 (Task 16's deferred tests): the hysteresis band, the 150 ms ramp and the stop-press latch.
+namespace {
+
+// Runs the tracking stage over `seconds` of `in` starting at `from`, setting tracking on every grid tick; returns the
+// stage's error meter at the end of the segment and whether the output differs from the input anywhere in [checkFrom, end).
+struct Segment { float errorNow; bool changed; };
+Segment trackingSegment(TrackingErrors& t, const std::vector<float>& in, size_t from, double seconds, float tracking, size_t checkFrom) {
+    const size_t end = from + static_cast<size_t>(seconds * kSr);
+    std::vector<float> l(16), r(16);
+    bool changed = false;
+    for (size_t pos = from; pos < end; pos += 16) {
+        t.setParams(tracking, 0.0f);
+        for (size_t i = 0; i < 16; ++i) l[i] = r[i] = in[(pos + i) % in.size()];
+        t.process(l.data(), r.data(), 16);
+        if (pos >= checkFrom)
+            for (size_t i = 0; i < 16; ++i)
+                if (l[i] != in[(pos + i) % in.size()] || r[i] != in[(pos + i) % in.size()]) changed = true;
+    }
+    return {t.errorNow(), changed};
+}
+
+}  // namespace
+
+TEST_CASE("tracking_hysteresis_band_engages_at_0_03_and_releases_below_0_02") {
+    const auto in = busy(2.0);
+    TrackingErrors t;
+    t.prepare(kSr);
+    t.reseed(0, 0);
+    t.reset();
+    size_t at = 0;
+    // 0.025 from rest is below the engage threshold: a bit-exact pass-through.
+    CHECK_FALSE(trackingSegment(t, in, at, 1.0, 0.025f, at).changed);
+    at += 48000;
+    // Just above 0.03 engages (after the 150 ms ramp the stage is audibly on).
+    CHECK(trackingSegment(t, in, at, 1.0, 0.032f, at + 12000).changed);
+    at += 48000;
+    // Back inside the band (0.025: between 0.02 and 0.03) it stays engaged.
+    CHECK(trackingSegment(t, in, at, 1.0, 0.025f, at + 12000).changed);
+    at += 48000;
+    CHECK(trackingSegment(t, in, at, 1.0, 0.021f, at + 12000).changed);
+    at += 48000;
+    // Below 0.02 it lets go and, after the ramp, is a bit-exact pass-through again.
+    CHECK_FALSE(trackingSegment(t, in, at, 1.0, 0.019f, at + 12000).changed);
+    at += 48000;
+    // And the band holds from this side too: 0.025 does not re-engage it.
+    CHECK_FALSE(trackingSegment(t, in, at, 1.0, 0.025f, at).changed);
+}
+
+TEST_CASE("tracking_engages_and_releases_over_150_ms") {
+    const auto in = busy(1.0);
+    // The error meter is m x engage: read the ramp back from it. 0.04 is far above the engage threshold and far below the
+    // head-switch probability (m^2), so no buzz burst adds to the meter in the first quarter second.
+    TrackingErrors t;
+    t.prepare(kSr);
+    t.reseed(0, 0);
+    t.reset();
+    const float m = 0.04f;
+    // One grid cell is 16 samples; compare at whole cells.
+    auto engageAfter = [&](double seconds) {
+        TrackingErrors u;
+        u.prepare(kSr);
+        u.reseed(0, 0);
+        u.reset();
+        return trackingSegment(u, in, 0, seconds, m, 1 << 30).errorNow / m;
+    };
+    CHECK(engageAfter(0.0375) == doctest::Approx(0.25f).epsilon(0.02));
+    CHECK(engageAfter(0.075) == doctest::Approx(0.5f).epsilon(0.02));
+    CHECK(engageAfter(0.1125) == doctest::Approx(0.75f).epsilon(0.02));
+    CHECK(engageAfter(0.1503) == doctest::Approx(1.0f).epsilon(0.02));
+    CHECK(engageAfter(0.4) == doctest::Approx(1.0f).epsilon(0.001));
+    // Release: fully engaged, then below the disengage threshold, it falls to 0 over the same 150 ms.
+    const float low = 0.015f;
+    auto releaseAfter = [&](double seconds) {
+        TrackingErrors u;
+        u.prepare(kSr);
+        u.reseed(0, 0);
+        u.reset();
+        trackingSegment(u, in, 0, 0.5, m, 1 << 30);
+        return trackingSegment(u, in, 0, seconds, low, 1 << 30).errorNow / low;
+    };
+    CHECK(releaseAfter(0.075) == doctest::Approx(0.5f).epsilon(0.02));
+    CHECK(releaseAfter(0.1503) < 0.01f);
+}
+
+TEST_CASE("tape_stop_press_during_the_crossfade_is_latched") {
+    const auto in = busy(8.0);
+    auto run = [&](bool pressDuringCrossfade) {
+        TapeStop s;
+        s.prepare(kSr);
+        s.setTimes(1.2f, 0.6f);
+        std::vector<float> l = in, r = in;
+        const size_t press = 24000, release = press + static_cast<size_t>(2.0 * kSr);
+        long crossfadeStartTick = -1;
+        long pulseTick = -1;
+        float minSpeedAfter = 1.0f;
+        bool crossfadeSeen = false;
+        for (size_t pos = 0, tick = 0; pos < in.size(); pos += 16, ++tick) {
+            bool held = pos >= press && pos < release;
+            // The crossfade starts the tick the speed is back at 1 while the stage is still active: press for one tick,
+            // five ticks in, and let go again before the crossfade (120 ticks) is over.
+            if (crossfadeStartTick >= 0 && pressDuringCrossfade && static_cast<long>(tick) == crossfadeStartTick + 5) { held = true; pulseTick = static_cast<long>(tick); }
+            s.setHeld(held);
+            s.tick();
+            if (pos >= release && crossfadeStartTick < 0 && s.speed() == 1.0f && s.active()) { crossfadeStartTick = static_cast<long>(tick); crossfadeSeen = true; }
+            s.process(l.data() + pos, r.data() + pos, 16);
+            if (crossfadeSeen && static_cast<long>(tick) > crossfadeStartTick + 100) minSpeedAfter = std::min(minSpeedAfter, s.speed());
+        }
+        CHECK(crossfadeSeen);
+        if (pressDuringCrossfade) CHECK(pulseTick > 0);
+        return minSpeedAfter;
+    };
+    CHECK(run(false) == 1.0f);   // nothing pressed: the tape stays at speed
+    // A press during the 40 ms crossfade is not lost: when the crossfade ends the stop starts for the one tick it was held
+    // (the speed dips by one 16-sample step of the 1.2 s stop curve, to 0.99956, then recovers). Without the latch it is
+    // exactly 1 throughout.
+    CHECK(run(true) < 0.9999f);
+}
+
 TEST_CASE("long_run_extremes") {
-    // Review Focus 1: ten minutes at every extreme, a held chord. Finite, never above -0.25 dBFS, and the
-    // last minute costs no more than 1.5x the first (nothing accumulates).
+    // Review Focus 1: ten minutes at every extreme, a held chord, the reverb frozen. Finite, never above -0.25 dBFS, and
+    // the last minutes cost (CPU time, medians of three) no more than 1.5x the first (nothing accumulates).
     auto e = makeEngine({{ParamId::resonance, 1.0f},     {ParamId::echo_feedback, 1.1f}, {ParamId::reverb_freeze, 1.0f},
                          {ParamId::reverb_shimmer, 1.0f}, {ParamId::echo_mix, 0.5f},      {ParamId::reverb_mix, 0.6f},
                          {ParamId::chorus_mode, 3.0f},    {ParamId::age, 1.0f},           {ParamId::tracking, 1.0f},
@@ -282,15 +401,18 @@ TEST_CASE("long_run_extremes") {
                          {ParamId::tape_azimuth, 1.0f},   {ParamId::tape_print, 1.0f},    {ParamId::tape_generations, 6.0f},
                          {ParamId::hiss, 1.0f},           {ParamId::hum, 1.0f},           {ParamId::crackle, 1.0f},
                          {ParamId::rumble, 1.0f},         {ParamId::master_gain, 6.0f}});
+    // The reverb freeze is momentary: reset() releases it, so it is held here, after the reset, and checked.
+    e->setParam(ParamId::reverb_freeze, 1.0f);
+    REQUIRE(e->getParam(ParamId::reverb_freeze) == 1.0f);
     const int block = 512;
     const int blocksPerMinute = 60 * 48000 / block;
     std::vector<float> l(block), r(block);
     const std::vector<Event> chord = {noteOn(36), noteOn(48), noteOn(55), noteOn(60), noteOn(64), noteOn(67), noteOn(72)};
-    double firstMinute = 0.0, lastMinute = 0.0;
+    std::vector<double> minutes;   // CPU seconds of this thread per minute of audio (not wall-clock)
     float peak = 0.0f;
     bool finite = true;
     for (int minute = 0; minute < 10; ++minute) {
-        const auto t0 = std::chrono::steady_clock::now();
+        const double t0 = tdtest::threadCpuSeconds();
         for (int b = 0; b < blocksPerMinute; ++b) {
             if (minute == 0 && b == 0) e->process(l.data(), r.data(), block, chord.data(), static_cast<int>(chord.size()));
             else e->process(l.data(), r.data(), block, nullptr, 0);
@@ -300,13 +422,14 @@ TEST_CASE("long_run_extremes") {
                 peak = std::max(peak, std::max(a, c));
             }
         }
-        const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        if (minute == 0) firstMinute = dt;
-        if (minute == 9) lastMinute = dt;
+        minutes.push_back(tdtest::threadCpuSeconds() - t0);
     }
-    INFO("first minute " << firstMinute << " s, last minute " << lastMinute << " s, peak " << peak);
+    auto median3 = [&](size_t from) { std::vector<double> m(minutes.begin() + static_cast<long>(from), minutes.begin() + static_cast<long>(from) + 3); std::sort(m.begin(), m.end()); return m[1]; };
+    const double firstMinutes = median3(0), lastMinutes = median3(7);
+    INFO("first minutes " << firstMinutes << " s, last minutes " << lastMinutes << " s, peak " << peak);
+    CHECK(e->getParam(ParamId::reverb_freeze) == 1.0f);
     CHECK(finite);
     CHECK(peak <= 0.9716f);   // -0.25 dBFS
     CHECK(peak > 0.01f);
-    CHECK(lastMinute <= 1.5 * firstMinute);
+    CHECK(lastMinutes <= 1.5 * firstMinutes);
 }

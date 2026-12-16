@@ -3,8 +3,11 @@
 
 Every file must parse, carry a name and tags, use only ids from params/params.yaml with values inside
 their range (enums by label or index, bools as true/false/0/1, ints whole), and contain no trademarked
-product name. Factory presets additionally need a "notes" field and a tag, and follow the owner's
-constraints: tape_sag and tape_dropouts are 0, and the tape-stop and tracking parameters are unused.
+product name. Factory presets live at factory/<group>/<category>/<name>.json, where the group is derived from the
+preset's own poly_mode (monophonic for mono and unison, polyphonic for poly or the parameter absent) and a preset in
+the wrong group folder fails. Factory presets additionally need a "notes" field and a tag, and follow the owner's
+constraints: tape_sag and tape_dropouts are 0, the tape-stop parameters and momentary parameters are unused,
+and the tracking group is allowed only in a preset tagged "tracking" (the VHS showcase presets).
 
   check_presets.py [PRESETS_DIR]     exit 1 and list every problem when any preset fails
 """
@@ -18,6 +21,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 PRESETS_DIR = ROOT / "presets"
 PARAMS_YAML = ROOT / "params" / "params.yaml"
+GOLDEN_DIR = ROOT / "native" / "tests" / "golden"
 
 DENY = ["juno", "jupiter", "roland", "space echo", "lexicon", "yamaha", "dx7", "korg", "prophet", "oberheim",
         "moog", "sequential", "ensoniq", "emu", "mellotron", "solina"]
@@ -26,7 +30,19 @@ DENY = ["juno", "jupiter", "roland", "space echo", "lexicon", "yamaha", "dx7", "
 DENY_RE = re.compile(r"(?<![a-z])(" + "|".join(w.replace(" ", "[^a-z0-9]*") for w in DENY) + r")s?(?![a-z])", re.I)
 
 FACTORY_ZERO = ["tape_sag", "tape_dropouts"]
-FACTORY_UNUSED_GROUPS = ("tracking", "tapestop")  # and every momentary parameter, from the flags in params.yaml
+FACTORY_UNUSED_GROUPS = ("tapestop",)  # and every momentary parameter, from the flags in params.yaml
+TRACKING_TAG = "tracking"  # opens the tracking group (tracking, tracking_drift) for that preset only
+
+
+GROUPS = ("polyphonic", "monophonic")
+MONOPHONIC_MODES = ("mono", "unison", 2, 1)   # poly_mode labels and their enum indices (poly is 0, the default)
+
+
+def group_for(params):
+    """The factory group a preset belongs to, from its poly_mode alone: mono and unison start one note at a time
+    (unison starts every voice on the newest key), so they are monophonic; poly, or no poly_mode, is polyphonic."""
+    mode = params.get("poly_mode") if isinstance(params, dict) else None
+    return "monophonic" if mode in MONOPHONIC_MODES and not isinstance(mode, bool) else "polyphonic"
 
 
 def load_params():
@@ -94,34 +110,70 @@ def check_preset(preset, params, factory=True):
             errs.append(f"{pid}: momentary parameter must not be stored in a factory preset")
         elif factory and p.get("group") in FACTORY_UNUSED_GROUPS:
             errs.append(f"{pid}: the {p['group']} group is not used in factory presets")
+        elif factory and p.get("group") == "tracking" and TRACKING_TAG not in tags:
+            errs.append(f"{pid}: the tracking group is used only in presets tagged '{TRACKING_TAG}'")
         elif factory and pid in FACTORY_ZERO and v not in (0, False):
             errs.append(f"{pid}: must be 0 in factory presets (owner request)")
     return errs
 
 
-def check_tree(presets_dir, params):
+def _no_duplicate_keys(pairs):
+    seen = {}
+    for k, v in pairs:
+        if k in seen:
+            raise ValueError(f"duplicate key '{k}'")   # json.loads would silently keep the last one
+        seen[k] = v
+    return seen
+
+
+def golden_name(path, presets_dir):
+    return "-".join(path.relative_to(presets_dir).with_suffix("").parts)
+
+
+def check_goldens(presets_dir, golden_dir):
+    """A golden file for every preset and a preset for every golden file (names as tools/golden.py makes them)."""
+    files = ([presets_dir / "init.json"] if (presets_dir / "init.json").exists() else []) + sorted((presets_dir / "factory").glob("**/*.json"))
+    names = {golden_name(f, presets_dir) for f in files}
+    have = {g.stem for g in golden_dir.glob("*.json")} if golden_dir.is_dir() else set()
+    return ([f"golden file missing for preset '{n}' (run tools/golden.py update)" for n in sorted(names - have)] +
+            [f"stale golden file '{n}.json' has no preset" for n in sorted(have - names)])
+
+
+def check_tree(presets_dir, params, golden_dir=None):
     problems = []
     files = []
     init = presets_dir / "init.json"
     if init.exists():
         files.append((init, False))
     files += [(f, True) for f in sorted((presets_dir / "factory").glob("**/*.json"))]
+    if not any(factory for _, factory in files):
+        problems.append("no factory presets found under factory/ (a wrong directory would otherwise pass as clean)")
     for f, factory in files:
         rel = f.relative_to(presets_dir)
+        layout = list(f.relative_to(presets_dir / "factory").parts) if factory else []
+        if factory and (len(layout) != 3 or layout[0] not in GROUPS):
+            problems.append(f"{rel}: factory presets live at factory/<polyphonic|monophonic>/<category>/<name>.json")
         try:
-            data = json.loads(f.read_text())
+            data = json.loads(f.read_text(), object_pairs_hook=_no_duplicate_keys)
         except (OSError, ValueError) as e:
             problems.append(f"{rel}: cannot parse ({e})")
             continue
         if DENY_RE.search(f.stem):
             problems.append(f"{rel}: trademark word in the file name")
         problems += [f"{rel}: {e}" for e in check_preset(data, params, factory=factory)]
+        if factory and len(layout) == 3 and layout[0] in GROUPS and isinstance(data, dict):
+            want = group_for(data.get("params"))
+            if want != layout[0]:
+                problems.append(f"{rel}: poly_mode {(data.get('params') or {}).get('poly_mode', 'poly')!r} makes it {want}: move it to "
+                                f"factory/{want}/{layout[1]}/{f.name}")
+    if golden_dir is not None:
+        problems += check_goldens(presets_dir, golden_dir)
     return problems
 
 
 def main(argv):
     d = Path(argv[1]) if len(argv) > 1 else PRESETS_DIR
-    problems = check_tree(d, load_params())
+    problems = check_tree(d, load_params(), GOLDEN_DIR if d == PRESETS_DIR else None)
     for p in problems:
         print(p, file=sys.stderr)
     if problems:

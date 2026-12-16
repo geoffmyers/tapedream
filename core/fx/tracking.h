@@ -32,7 +32,6 @@ public:
     void process(float* l, float* r, int n);
 
     float errorNow() const { return errorNow_; }               // 0..1, for the deck animation
-    float mistracking() const { return m_; }
     long burstCount() const { return bursts_; }                // buzz bursts started since reset
 
 private:

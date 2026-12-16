@@ -5,11 +5,10 @@
 namespace td {
 
 namespace {
-constexpr int kGrid = 16;
 constexpr float kMaxSeconds = 10.0f;
 constexpr float kCrossfadeSeconds = 0.040f;
 constexpr float kFadeSpeed = 0.03f;   // below this speed the level falls to silence
-float powf_(float x, float p) { return x <= 0.0f ? 0.0f : fastExp2(p * fastLog2(x)); }
+float powFast(float x, float p) { return x <= 0.0f ? 0.0f : fastExp2(p * fastLog2(x)); }
 }  // namespace
 
 void TapeStop::prepare(float sampleRate) {
@@ -42,20 +41,20 @@ void TapeStop::tick() {
     if (held) {
         active_ = true;
         if (speed_ > 0.0f) {
-            float tau = 1.0f - powf_(speed_, 0.625f);   // inverse of speed = (1 - tau)^1.6
+            float tau = 1.0f - powFast(speed_, 0.625f);   // inverse of speed = (1 - tau)^1.6
             if (tau < 0.0f) tau = 0.0f;
             tau += dt / stopTime_;
-            speed_ = tau >= 1.0f ? 0.0f : powf_(1.0f - tau, 1.6f);
+            speed_ = tau >= 1.0f ? 0.0f : powFast(1.0f - tau, 1.6f);
         }
     } else if (active_ && speed_ < 1.0f) {
-        float tau = powf_(speed_, 1.0f / 0.7f);         // inverse of speed = tau^0.7
+        float tau = powFast(speed_, 1.0f / 0.7f);         // inverse of speed = tau^0.7
         tau += dt / startTime_;
         if (tau >= 1.0f) {
             speed_ = 1.0f;
             if (delay_ > 0.0f) { crossfading_ = true; xf_ = 0.0f; }
             else active_ = false;
         } else {
-            speed_ = powf_(tau, 0.7f);
+            speed_ = powFast(tau, 0.7f);
         }
     }
 }

@@ -46,11 +46,21 @@ public:
         lastRaw_ = 0.0f;
     }
     // Restarts the random streams (counter 0) and draws the first held value.
-    void seed(std::uint64_t seed, std::uint32_t stream) {
+    // `grid` is the transport position in grid ticks the streams are keyed to (0 = start of song).
+    void seed(std::uint64_t seed, std::uint32_t stream, std::uint64_t grid = 0) {
         rs_ = RandomStream(stream);
-        rs_.reseed(seed, 0);
+        rs_.reseed(seed, grid);
         smooth_ = SmoothRandom{};
         smooth_.setRate(rateHz_, sr_ / static_cast<float>(spt_));
+        held_ = rs_.nextBipolar();
+    }
+
+    // Re-keys a running LFO (live Variation change, transport jump): the streams restart at `grid`, a
+    // smooth-random walk carries on from its current output and a sample-and-hold takes a fresh
+    // value at once (its output steps at its own rate anyway). Phase and delay fade are untouched.
+    void reseedLive(std::uint64_t seed, std::uint64_t grid) {
+        rs_.reseed(seed, grid);
+        smooth_.rekey(rs_);
         held_ = rs_.nextBipolar();
     }
 

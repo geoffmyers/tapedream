@@ -11,7 +11,7 @@ test('parseMidiMessage: note on, note off, velocity-0 note on', () => {
 test('parseMidiMessage: pitch bend is 14-bit, centre = 0, extremes = -1 and +1', () => {
   assert.equal(parseMidiMessage([0xe0, 0x00, 0x40]).value, 0);
   assert.equal(parseMidiMessage([0xe0, 0x00, 0x00]).value, -1);
-  assert.equal(parseMidiMessage([0xe0, 0x7f, 0x7f]).value, 1);
+  assert.equal(parseMidiMessage([0xe0, 0x7f, 0x7f]).value, 8191 / 8192); // the same scale as the native renderer, the MIDI file reader and the plug-in (8192, clamped to 1)
   const up = parseMidiMessage([0xe2, 0x00, 0x60]);
   assert.equal(up.type, 'pitchBend');
   assert.equal(up.channel, 2);

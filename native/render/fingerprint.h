@@ -28,6 +28,7 @@ Fingerprint fingerprintFromJson(const std::string& text);  // throws std::runtim
 struct FingerprintDiff {
     double maxDiffDb = 0.0;
     bool shapeMismatch = false;
+    bool nonFinite = false;   // a cell was NaN or infinite: never a match
 };
 FingerprintDiff compareFingerprints(const Fingerprint& a, const Fingerprint& b);
 

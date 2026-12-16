@@ -55,7 +55,7 @@ void render(Engine& e, const std::vector<AbsEvent>& events, long from, long tota
 void sinePatch(Engine& e) {
     tdtest::fxOff(e);
     e.setParam(ParamId::age, 0.0f);
-    e.setParam(ParamId::master_gain, 0.0f);
+    e.setParam(ParamId::master_gain, 0.0f);   // 0 dB setting = +6 dB net (fixed makeup in the output stage)
     e.setParam(ParamId::osc1_saw, 0.0f);
     e.setParam(ParamId::osc1_sub, 0.0f);
     e.setParam(ParamId::osc2_wave, 3.0f);
@@ -246,7 +246,7 @@ void messyRun(float mode) {
     e->prepare(kSr, 4096);
     tdtest::fxOff(*e);
     e->setParam(ParamId::age, 0.0f);
-    e->setParam(ParamId::master_gain, 0.0f);
+    e->setParam(ParamId::master_gain, 0.0f);   // 0 dB setting = +6 dB net (fixed makeup)
     e->setParam(ParamId::aenv_release, 0.1f);
     e->setParam(ParamId::poly_mode, mode);
     e->reset();

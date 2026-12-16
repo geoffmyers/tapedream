@@ -22,7 +22,7 @@ PresetLoadResult parsePreset(const std::string& jsonText) {
             r.error = "preset: top level is not an object";
             return r;
         }
-        if (j.value("format", std::string()) != "tapedream-preset") r.warnings.push_back("format is not \"tapedream-preset\"");
+        if (!j.contains("format") || !j["format"].is_string() || j["format"].get<std::string>() != "tapedream-preset") r.warnings.push_back("format is not \"tapedream-preset\"");
         if (!j.contains("version") || !j["version"].is_number_integer() || j["version"].get<long long>() != 1)
             r.warnings.push_back("unknown preset version (loaded best-effort)");
         if (j.contains("name") && j["name"].is_string()) r.name = j["name"].get<std::string>();

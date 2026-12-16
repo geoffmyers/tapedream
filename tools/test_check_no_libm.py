@@ -15,6 +15,19 @@ class LibmLintTests(unittest.TestCase):
                     "q = std::log10f(v);", "r = atan2(y, x);", "s = std::exp2(1.f);"]:
             self.assertTrue(self.flagged(src), src)
 
+    def test_flags_the_wider_family(self):
+        for src in ["a = std::asin(x);", "b = acosf(x);", "c = std::atanh(x);", "d = expm1(x);", "e = std::cbrt(x);",
+                    "f = std::hypot(a, b);", "g = log1pf(x);", "h = std::erf(x);", "i = asinh(x);", "j = tgamma(x);"]:
+            self.assertTrue(self.flagged(src), src)
+
+    def test_scans_every_c_plus_plus_suffix(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("a.hpp", "b.cc", "c.cxx", "d.hh", "e.h", "f.cpp"):
+                (Path(d) / name).write_text("float x = std::sin(1.f);\n")
+            (Path(d) / "notes.txt").write_text("std::sin(1)")
+            self.assertEqual(len(c.scan_tree(d)), 6)
+
     def test_allows_exact_functions(self):
         for src in ["std::frexp(x, &e);", "std::ldexp(m, e);", "std::floor(x);", "std::sqrt(x);",
                     "std::fabs(x);", "fmin(a, b);", "fastExp2(x);", "fastSin2Pi(p);", "my_exp(x);"]:

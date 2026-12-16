@@ -134,6 +134,9 @@ class TapedreamProcessor extends AudioWorkletProcessor {
 
   process(_inputs, outputs) {
     const out = outputs[0];
+    // The engine renders 128-frame quanta. A browser that offers another render quantum size (Web Audio's
+    // renderSizeHint) would get a short or overlong copy: stay silent instead of playing corrupt audio.
+    if (out && out[0] && out[0].length !== QUANTUM) return true;
     const w = this.w;
     const e = this.eng;
     const t0 = clock();
@@ -141,9 +144,14 @@ class TapedreamProcessor extends AudioWorkletProcessor {
     // Phrase events that fall in this block, at their exact offsets.
     const q = this.queue;
     for (;;) {
-      while (this.qi < q.length && this.phraseStart + q[this.qi].s < this.pos + QUANTUM) {
+      // An event's sample is the exact (fractional) pass start plus its time, rounded once; for a looping phrase never
+      // after the next pass's start (a last event within 1 sample of the bar line ends that bar).
+      const passEnd = this.loop ? Math.round(this.anchor + this.loopLen) : Infinity;
+      while (this.qi < q.length) {
+        const at = Math.min(Math.round(this.anchor + q[this.qi].s), passEnd);
+        if (at >= this.pos + QUANTUM) break;
         const ev = q[this.qi++];
-        this.sendPhraseEvent(ev, Math.max(this.phraseStart + ev.s - this.pos, 0));
+        this.sendPhraseEvent(ev, Math.max(at - this.pos, 0));
       }
       if (!this.loop || this.qi < q.length) break;
       const next = Math.round(this.anchor + this.loopLen);

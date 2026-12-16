@@ -57,32 +57,43 @@ export function createDeck(host) {
   svg('circle', { cx: 130, cy: 240, r: 5, class: 'cass-hole' }, shell);
   svg('circle', { cx: 310, cy: 240, r: 5, class: 'cass-hole' }, shell);
 
-  const reduce = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  // Reduced motion is read live: the setting can change while the page is open.
+  const mq = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let reduce = mq?.matches ?? false;
+  mq?.addEventListener?.('change', (e) => { reduce = e.matches; });
   let angle = 0;
   let last = performance.now();
-  let raf = 0;
   const jitter = (i, t) => 0.5 + 0.5 * Math.sin(t * 9 + i * 12.9898) * Math.cos(t * 5.3 + i * 4.1);
+  // Only an attribute whose text changed is written (most frames change few of them).
+  const cache = new WeakMap();
+  const put = (node, name, text) => {
+    const key = `${name}`;
+    let c = cache.get(node);
+    if (!c) cache.set(node, (c = {}));
+    if (c[key] !== text) { c[key] = text; node.setAttribute(name, text); }
+  };
 
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const m = host.meters();
     if (!reduce) angle = (angle + m.tapeSpeed * 150 * dt) % 360;
-    reels[0].setAttribute('transform', `rotate(${angle})`);
-    reels[1].setAttribute('transform', `rotate(${angle})`);
+    const rot = `rotate(${angle.toFixed(1)})`;
+    put(reels[0], 'transform', rot);
+    put(reels[1], 'transform', rot);
     const wow = reduce ? 0 : m.wowNow;
-    shell.setAttribute('transform', `translate(0 ${(wow * 5).toFixed(2)}) rotate(${(wow * 1.6).toFixed(2)} 220 140)`);
-    dim.setAttribute('opacity', (m.dropoutNow * 0.85).toFixed(3));
+    put(shell, 'transform', `translate(0 ${(wow * 5).toFixed(2)}) rotate(${(wow * 1.6).toFixed(2)} 220 140)`);
+    put(dim, 'opacity', (m.dropoutNow * 0.85).toFixed(3));
     const t = now / 1000;
     const err = Math.min(1, Math.abs(m.trackingErrorNow));
     for (let i = 0; i < BARS; i++) {
       const h = 2 + err * 16 * jitter(i, t);
-      bars[i].setAttribute('height', h.toFixed(1));
-      bars[i].setAttribute('y', (266 - h).toFixed(1));
+      put(bars[i], 'height', h.toFixed(1));
+      put(bars[i], 'y', (266 - h).toFixed(1));
     }
-    raf = requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
   }
-  raf = requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 
   return {
     el: root,
@@ -91,9 +102,6 @@ export function createDeck(host) {
     },
     setAge(v) {
       ageEl.textContent = `Age ${Math.round(v * 100)} %`;
-    },
-    destroy() {
-      cancelAnimationFrame(raf);
     },
   };
 }

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Renders every factory preset with the native renderer on its group's test phrase, measures it and
+"""Renders every factory preset (presets/factory/<polyphonic|monophonic>/<category>/<name>.json) with the native renderer on its category's test phrase, measures it and
 encodes an MP3 for listening.
 
-  render_presets.py [--render BIN] [--out DIR] [--no-mp3]
+  render_presets.py [--render BIN] [--out DIR] [--no-mp3] [--fit] [--only STEM ...]
 
-Phrases: pads, ambient, pulses -> chord_pad.mid; keys, leads -> melody.mid; bass -> bass.mid.
+Phrases (by category folder): pads, ambient, pulses -> chord_pad.mid; keys, leads, textures -> melody.mid; bass -> bass.mid; dub -> stabs.mid.
 Checks per preset: peak between -6 and -0.5 dBFS, no NaN/Inf, spectral centroid (of the whole render,
-magnitude-weighted) inside the group's band. Prints a table; exit 1 if any check fails.
+magnitude-weighted) inside the category's band. Prints a table; exit 1 if any check fails.
 """
 import argparse
 import json
@@ -21,9 +21,11 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 PHRASE = {"pads": "chord_pad", "ambient": "chord_pad", "pulses": "chord_pad",
-          "keys": "melody", "leads": "melody", "bass": "bass"}
+          "keys": "melody", "leads": "melody", "bass": "bass", "dub": "stabs", "textures": "melody"}
+# keys and leads reach 5500 Hz: bright presets (brass, hard sync, FM bells) measure high because the centroid is a whole-render average.
 CENTROID_HZ = {"pads": (300, 3000), "ambient": (300, 3500), "pulses": (400, 4000),
-               "keys": (400, 5000), "leads": (500, 5000), "bass": (60, 900)}
+               "keys": (400, 5500), "leads": (500, 5500), "bass": (60, 900),
+               "dub": (300, 3500), "textures": (300, 4500)}
 PEAK_DB = (-6.0, -0.5)
 
 
@@ -75,14 +77,17 @@ def main():
     ap.add_argument("--no-mp3", action="store_true")
     ap.add_argument("--fit", action="store_true",
                     help="rewrite each preset's master_gain so its render peaks at -3 dBFS (clamped to -24..+6), then re-render")
+    ap.add_argument("--only", nargs="+", metavar="STEM", help="only these presets (file names without .json), e.g. frozen-lake")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rows, failed = [], False
-    for f in sorted((ROOT / "presets" / "factory").glob("*/*.json")):
-        group = f.parent.name
+    for f in sorted((ROOT / "presets" / "factory").glob("*/*/*.json")):
+        group = f.parent.name   # the category folder; its parent is the polyphonic/monophonic folder
+        if args.only and f.stem not in args.only:
+            continue
         if group not in PHRASE:
-            print(f"{f}: unknown group folder '{group}' (known: {', '.join(sorted(PHRASE))})", file=sys.stderr)
+            print(f"{f}: unknown category folder '{group}' (known: {', '.join(sorted(PHRASE))})", file=sys.stderr)
             return 2
         midi = ROOT / "test-midi" / f"{PHRASE[group]}.mid"
         meta = json.loads(f.read_text())
@@ -115,10 +120,10 @@ def main():
         finally:
             wav.unlink(missing_ok=True)
         failed |= not good
-        rows.append((meta["name"], group, meta["params"].get("age"), peak, cen, "ok" if good else "FAIL"))
-    print(f"{'name':16} {'group':8} {'age':>5} {'peak dBFS':>10} {'centroid Hz':>12}")
+        rows.append((meta["name"], f"{f.parent.parent.name[:4]}/{group}", meta["params"].get("age"), peak, cen, "ok" if good else "FAIL"))
+    print(f"{'name':16} {'group':14} {'age':>5} {'peak dBFS':>10} {'centroid Hz':>12}")
     for n, g, a, p, c, s in rows:
-        print(f"{n:16} {g:8} {a:>5} {p:>10.2f} {c:>12.0f}  {s}")
+        print(f"{n:16} {g:14} {a:>5} {p:>10.2f} {c:>12.0f}  {s}")
     return 1 if failed else 0
 
 

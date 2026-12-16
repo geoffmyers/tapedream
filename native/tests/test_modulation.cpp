@@ -31,7 +31,7 @@ std::unique_ptr<Engine> makeEngine(std::initializer_list<Setting> settings) {
     e->prepare(48000.0, 4096);
     tdtest::fxOff(*e);
     e->setParam(ParamId::age, 0.0f);          // no tape wear: these tests listen to the synth
-    e->setParam(ParamId::master_gain, 0.0f);
+    e->setParam(ParamId::master_gain, 0.0f);   // 0 dB setting = +6 dB net (fixed makeup)
     for (const Setting& s : settings) e->setParam(s.id, s.value);
     e->reset();
     return e;
@@ -178,14 +178,15 @@ TEST_CASE("per_voice_lfos_differ") {
     p.lfoShape[0] = LfoShape::Sine;
     p.lfoRateHz[0] = 3.0f;
     p.lfoPerVoice[0] = true;
-    a.noteOn(60, 100);
-    a.noteOn(60, 100);
     float l[16], r[16];
     float maxDiff = 0.0f;
+    a.noteOn(60, 100);
     for (int c = 0; c < 60; ++c) {
+        if (c == 1) a.noteOn(60, 100);   // a second voice, started a cell later: a note's draws are keyed by where it starts
+        p.gridNow = static_cast<std::uint64_t>(c);
         for (int i = 0; i < 16; ++i) l[i] = r[i] = 0.0f;
         a.render(l, r, 16, p);
-        maxDiff = std::max(maxDiff, std::fabs(a.voicePitchSemitones(0) - a.voicePitchSemitones(1)));
+        if (c >= 1) maxDiff = std::max(maxDiff, std::fabs(a.voicePitchSemitones(0) - a.voicePitchSemitones(1)));
     }
     CHECK(maxDiff > 0.5f);   // the two voices' LFOs started at different phases
 }

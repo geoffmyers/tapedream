@@ -22,6 +22,7 @@ struct ChorusParams {
 
 class EnsembleChorus {
 public:
+    static constexpr float kHissPeakLin = 3.1622777e-4f;   // -70 dBFS
     void prepare(float sampleRate);   // allocates
     void reset();                     // clears audio state; the next setParams snaps its smoothers
     void reseed(std::uint64_t seed, std::uint64_t counter);
@@ -30,6 +31,8 @@ public:
 
     // Diagnostic: the left wet delay in milliseconds at the last sample.
     float delayNowMs() const { return delayNowMs_; }
+    // Peak amplitude of the BBD hiss the chorus puts into the chain right now (it never goes quiet by itself).
+    float hissFloor() const { return kHissPeakLin * noise_.current() * mix_.current() * active_.current(); }
 
 private:
     float sr_ = 48000.0f;
@@ -40,7 +43,7 @@ private:
     bool primed_ = false;
     float tRate_ = -1.0f, tDepth_ = -1.0f, tActive_ = -1.0f, tMix_ = -1.0f, tNoise_ = -1.0f;
     RandomStream rs_[2] = {RandomStream(streams::kChorusHissL), RandomStream(streams::kChorusHissR)};
-    std::uint64_t seed_ = 0;
+    std::uint64_t seed_ = 0, counter_ = 0;
 };
 
 }  // namespace td

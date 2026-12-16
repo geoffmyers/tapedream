@@ -1,0 +1,9 @@
+# Response headers for the Cloudflare Worker that will serve this site (an assets-only Worker reads this file).
+# Any other server that serves web/dist should send the same headers.
+# 'wasm-unsafe-eval' is what WebAssembly.compile needs; the audio worklet is a same-origin script.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

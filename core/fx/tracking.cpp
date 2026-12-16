@@ -74,6 +74,13 @@ void TrackingErrors::reseed(std::uint64_t seed, std::uint64_t counter) {
     rsLockDraw_.reseed(seed, counter);
     rsFlutRate_.reseed(seed, counter);
     lockTimer_.reset();
+    // The head-switch cadence (which field is the next candidate) is part of the random timing.
+    headPhase_ = counter == 0 ? 0.0f
+                              : uniform01(hash64(alignedSeed(seed, streams::kTrackingEvent, counter), streams::kTrackingEvent, 0x68656164u));
+    // The drift and flutter-rate walks only steer the engage decision and the level flutter's speed, never a
+    // position, so they restart from the new keys. Events in flight (a head switch, a lock loss) finish.
+    srDrift_.restart();
+    srFlutRate_.restart();
 }
 
 void TrackingErrors::setParams(float tracking, float drift) {

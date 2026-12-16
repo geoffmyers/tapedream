@@ -4,6 +4,7 @@
 // steal/stop de-click fade is a separate gain on top of the envelope. The interface the
 // allocator and engine rely on is noteOn / noteOff / render / isIdle / startFadeOut.
 #pragma once
+#include <limits>
 #include <cstdint>
 
 #include "dsp/filters.h"
@@ -25,6 +26,7 @@ struct LfoFrame {
 // its smoothed values; voices never touch the parameter table. Defaults mirror params.yaml.
 struct VoiceParams {
     std::uint32_t variation = 0;      // seed for variance, drift and noise
+    std::uint64_t gridNow = 0;        // this grid tick's transport position: keys the random draws of a note starting now
     int osc1Octave = 0;
     float osc1Saw = 1.0f, osc1Pulse = 0.0f, osc1Pw = 0.5f, osc1Sub = 0.3f;
     OscWave osc2Wave = OscWave::Saw;
@@ -73,13 +75,15 @@ struct VoiceParams {
     float pulseCutoffPrev = 0.0f, pulseCutoff = 0.0f;   // Pulse: octaves added to the cutoff on open steps
 };
 
-// Per-voice offsets drawn from hash64(variation, kVoiceVariance + voice, k). `forVoice` is the
+// Per-note offsets drawn from hash64(note key, kVoiceVariance, k). `forKey` is the
 // full-strength set (max +-6 cents, +-8 % cutoff, +-10 % envelope times); scaled() applies
 // the voice_variance amount.
 struct VoiceVariance {
     float tuneCents = 0.0f, cutoffMul = 1.0f, envTimeMul = 1.0f;
 
-    static VoiceVariance forVoice(std::uint32_t variation, int voice);
+    // From a note's key (see Voice): a pure function of (variation, note-on position, note), not of the voice slot.
+    static VoiceVariance forKey(std::uint64_t key);
+    static VoiceVariance forVoice(std::uint32_t variation, int voice) { return forKey(hash64(variation, streams::kVoiceNoteKey, static_cast<std::uint64_t>(voice))); }
     VoiceVariance scaled(float amount) const {
         return {tuneCents * amount, 1.0f + (cutoffMul - 1.0f) * amount, 1.0f + (envTimeMul - 1.0f) * amount};
     }
@@ -109,7 +113,7 @@ public:
     }
     // Pan (-1..1) used at the last render: unison spread, centred (0) in poly and mono.
     float pan() const { return pan_; }
-    void noteOff();                  // gates both envelopes into release (no-op while fading out); idle once the amp envelope ends
+    void noteOff();                  // gates both envelopes into release (no-op unless the voice is playing, so also while fading out); idle once the amp envelope ends
     void startFadeOut(float ms);     // linear fade to silence in `ms` on top of the envelope; shortens a fade in progress, never lengthens it
 
     // Adds `n` samples to l and r (additive). `p` is constant for the whole call.
@@ -124,7 +128,8 @@ public:
 
 private:
     enum class Stage : uint8_t { Idle, Playing, FadeOut };
-    void seed(std::uint32_t variation);
+    // Keys every random draw of the note starting now: (variation, grid position, note, unison rank).
+    void startNoteRandom(const VoiceParams& p);
 
     Stage stage_ = Stage::Idle;
     float sampleRate_ = 48000.0f;
@@ -140,6 +145,13 @@ private:
 
     Envelope aenv_, fenv_;
     OnePoleHP hp_;
+    // One-entry cache of a pure float function: the last argument and its result.
+    struct Memo {
+        float key = std::numeric_limits<float>::quiet_NaN(), value = 0.0f;
+        template <class F>
+        float get(float k, F f) { if (k != key) { key = k; value = f(k); } return value; }
+    };
+    Memo memoF1_, memoF2_, memoOct_;
     Ladder ladder_;
     float lastHpf_ = -1.0f;
 
@@ -153,8 +165,6 @@ private:
     RandomStream driftRs_;
     SmoothRandom drift_;
     VoiceVariance varUnit_;
-    bool seeded_ = false, checkSeed_ = false;
-    std::uint32_t seededVariation_ = 0;
     int ctrl_ = 0;               // voice-local sample count modulo kControlCell
     float driftValue_ = 0.0f;    // -1..1, redrawn each cell
     float lastSemis_ = 69.0f;

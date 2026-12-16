@@ -1,0 +1,25 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Dusty Felt",
+  "author": "Tapedream",
+  "tags": ["key", "soft", "tremolo", "worn"],
+  "notes": "A soft, rounded keyboard with a slow tremolo, as if heard from an old cassette in another room. Pulse and triangle under a filter that closes with each note, a dark analog echo and a little crackle. Moderately worn.",
+  "params": {
+    "age": 0.6, "dream": 0.5,
+    "osc1_saw": 0.6, "osc1_pulse": 0.7, "osc1_pw": 0.5, "osc1_sub": 0.5,
+    "osc2_wave": "triangle", "osc2_level": 1, "osc2_coarse": 12, "osc2_fine": 4,
+    "filter_drive": 0, "cutoff": 2600, "resonance": 0.15, "filter_env": 0.4, "key_track": 0.7, "filter_velocity": 0.2,
+    "fenv_attack": 0.003, "fenv_decay": 0.4, "fenv_sustain": 0.2, "fenv_release": 0.5,
+    "aenv_attack": 0.004, "aenv_decay": 1.2, "aenv_sustain": 0.3, "aenv_release": 0.6, "amp_velocity": 0,
+    "lfo1_shape": "sine", "lfo1_rate": 4.5,
+    "mod1_src": "lfo1", "mod1_dst": "amp", "mod1_amount": 0.18,
+    "modwheel_dest": "vibrato",
+    "chorus_mode": "II", "chorus_mix": 0.35, "chorus_noise": 0.3,
+    "echo_type": "analog", "echo_time": 340, "echo_feedback": 0.3, "echo_tone": 0.3, "echo_mix": 0.1,
+    "reverb_size": 0.5, "reverb_decay": 2.5, "reverb_damping": 0.6, "reverb_mix": 0.12,
+    "tape_drive": 0.8, "tape_bump": 0.6, "tape_hf_loss": 0.55, "tape_wow": 0.55, "tape_flutter": 0.4, "tape_drift": 0.4,
+    "tape_sag": 0, "tape_dropouts": 0, "tape_print": 0.3, "hiss": 0.4, "hum": 0.15, "crackle": 0.15,
+    "master_gain": 0.0
+  }
+}

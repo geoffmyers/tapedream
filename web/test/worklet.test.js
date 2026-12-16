@@ -124,6 +124,25 @@ test('worklet loop: a bar that is not a whole number of samples does not drift t
   assert.deepEqual(ons.slice(0, 4), [0, 1, 2, 3].map((k) => Math.round(k * bar)));
 }));
 
+test('worklet loop: a last event within a sample of the bar line never lands after the next pass starts', () => withProcessor((p, calls) => {
+  p.onMessage({ t: 'transport', bpm: 130 }); // bar = 88615.38... samples: pass 2 starts at sample 88615
+  // 88616 is within 1 sample of the bar line, so it belongs to the first bar; counted from the rounded pass start it would
+  // fall on sample 88616, a sample after the next pass has started.
+  p.onMessage({ t: 'play', loop: true, events: [on(0, 60), off(88616, 60)] });
+  const seen = runBlocks(p, calls, 3000).filter((e) => e.type < 5);
+  const bar = (4 * 60 / 130) * 48000;
+  const ons = seen.filter((e) => e.type === 0).map((e) => e.at);
+  const offs = seen.filter((e) => e.type === 1).map((e) => e.at);
+  assert.deepEqual(ons.slice(0, 3), [0, 1, 2].map((k) => Math.round(k * bar)));
+  for (let k = 0; k < 3; k++) {
+    assert.ok(offs[k] <= ons[k + 1], `the off of pass ${k + 1} at ${offs[k]} must not follow the next pass's on at ${ons[k + 1]}`);
+    assert.equal(offs[k], Math.min(Math.round(k * bar + 88616), ons[k + 1])); // exact time, rounded, and no later than the wrap
+  }
+  // The order of the engine's queue is the order of time: off, then the next on.
+  const order = seen.slice(0, 5).map((e) => e.at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+}));
+
 test('worklet loop: two wraps inside one block are both scheduled, in order', async () => {
   const calls = [];
   const { Cls, restore } = await loadProcessor(calls);

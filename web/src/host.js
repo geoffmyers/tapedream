@@ -1,5 +1,5 @@
 // The UI's only dependency on the audio side. browser-host.js implements it over an AudioWorklet;
-// juce-host.js (Task 19) implements it over the JUCE WebView parameter relays. The UI imports
+// juce-host.js implements it over the JUCE WebView parameter relays (the Audio Unit). The UI imports
 // nothing else from the audio code.
 //
 //   interface Host {
@@ -16,12 +16,13 @@
 //     meters(): Meters              latest meters, never blocks
 //     loadPreset(obj)               obj = { values: number[] } indexed by parameter index (parsePreset's result)
 //     savePreset(name): object      the preset JSON object (format "tapedream-preset"), ready to stringify
+//     onError(cb)                   cb(message) when the audio engine fails after start (the plugin never does)
 //   }
 //   Meters = { peakL, peakR, voices, tapeSpeed, wowNow, dropoutNow, trackingErrorNow, cpu, loops }
 
 export const HOST_METHODS = Object.freeze([
   'setParam', 'getParam', 'onParamChange', 'beginGesture', 'endGesture',
-  'noteOn', 'noteOff', 'cc', 'bend', 'pressure', 'meters', 'loadPreset', 'savePreset',
+  'noteOn', 'noteOff', 'cc', 'bend', 'pressure', 'meters', 'loadPreset', 'savePreset', 'onError',
 ]);
 
 export const EMPTY_METERS = Object.freeze({

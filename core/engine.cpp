@@ -1,6 +1,7 @@
 #include "tapedream/engine.h"
 
 #include <cmath>
+#include <limits>
 
 #include "dsp/math.h"
 
@@ -9,6 +10,11 @@
 #endif
 
 namespace td {
+
+// Every per-grid-step stage must agree with the engine's grid, or output would depend on the host block size.
+static_assert(Voice::kControlCell == Engine::kGrid, "voice control cell must equal the engine grid");
+static_assert(PulseGate::kGrid == Engine::kGrid, "pulse grid must equal the engine grid");
+static_assert(TapeStop::kGrid == Engine::kGrid, "tape stop grid must equal the engine grid");
 
 namespace {
 
@@ -26,14 +32,51 @@ void enableFlushToZero() {
 #endif
 }
 
+void clearFlushToZero() {
+#if defined(__SSE__)
+    _mm_setcsr(_mm_getcsr() & ~0x8040u);
+#elif defined(__aarch64__)
+    unsigned long long fpcr;
+    asm volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr &= ~(1ull << 24);
+    asm volatile("msr fpcr, %0" : : "r"(fpcr));
+#endif
+}
+
 }  // namespace
+
+void Engine::disableFlushToZeroForTest() {
+    ftz_ = false;
+    clearFlushToZero();
+}
 
 Engine::Engine() {
     for (int i = 0; i < kNumParams; ++i) { target_[i] = kParamInfo[i].def; smoothers_[i].snap(kParamInfo[i].def); }
     prepare(48000.0, 512);
 }
 
+namespace {
+
+// The engine runs at 44.1, 48, 88.2 or 96 kHz. Anything else (a Bluetooth headset at 16 or 24 kHz, a 192 kHz
+// interface, NaN, zero) is brought into that range, so the delay lines stay sized for a rate the DSP is tuned
+// for and the output stays finite. The sound is then at the wrong pitch, which is the lesser evil: the hosts
+// pick a supported rate themselves (the web page re-creates its context at 48 kHz).
+double supportedRate(double sr) {
+    if (!(sr > 0.0)) return 48000.0;   // NaN, zero, negative
+    if (sr < 44100.0) return 44100.0;
+    if (sr > 96000.0) return 96000.0;
+    return sr;
+}
+
+float sanitiseUnit(float v, float lo) {
+    if (!(v == v)) return 0.0f;   // NaN
+    return v < lo ? lo : (v > 1.0f ? 1.0f : v);
+}
+
+}  // namespace
+
 void Engine::prepare(double sampleRate, int maxBlockSize) {
+    sampleRate = supportedRate(sampleRate);
     sampleRate_ = sampleRate;
     maxBlock_ = maxBlockSize;
     voices_.prepare(sampleRate);
@@ -51,54 +94,79 @@ void Engine::prepare(double sampleRate, int maxBlockSize) {
 }
 
 void Engine::reset() {
-    counter_ = 0;
     qHead_ = qCount_ = 0;
+    playingPrev_ = false;     // the next playing block is a stopped-to-playing edge
+    reseedPending_ = false;
+    resetState(0, true);
+}
+
+// Everything a brand-new engine prepared and started at song position `counter` would have: all audio and
+// random state cleared, every random process keyed at that position. Parameter values are kept; the held
+// momentary buttons are released only when `releaseMomentary`. The event queue and transport edge state are
+// the caller's business.
+void Engine::resetState(std::uint64_t counter, bool releaseMomentary) {
+    counter_ = counter;
+    quietRun_ = 1L << 30;   // an engine with nothing in it is silent
+    const std::uint64_t grid = counter / static_cast<std::uint64_t>(kGrid);
+    const bool pedal = !releaseMomentary && voices_.sustainHeld();   // a held pedal is an input, like the wheel
     voices_.reset();
+    if (pedal) voices_.setSustain(true);
     lastVariation_ = static_cast<std::uint32_t>(target_[static_cast<int>(ParamId::variation)]);
-    tape_.reseed(lastVariation_, 0);
+    tape_.reseed(lastVariation_, grid);
     tape_.reset();
-    tracking_.reseed(lastVariation_, 0);
+    tracking_.reseed(lastVariation_, grid);
     tracking_.reset();
     tapeStop_.reset();
-    noise_.reseed(lastVariation_, 0);
+    noise_.reseed(lastVariation_, grid);
     noise_.reset();
-    chorus_.reseed(lastVariation_, 0);
+    chorus_.reseed(lastVariation_, grid);
     chorus_.reset();
-    echo_.reseed(lastVariation_, 0);
+    echo_.reseed(lastVariation_, grid);
     echo_.reset();
     reverb_.reset();
     output_.reset();
     lfoGlobal_[0].reset();
     lfoGlobal_[1].reset();
-    lfoGlobal_[0].seed(lastVariation_, streams::kGlobalLfo1);
-    lfoGlobal_[1].seed(lastVariation_, streams::kGlobalLfo2);
+    lfoGlobal_[0].seed(lastVariation_, streams::kGlobalLfo1, grid);
+    lfoGlobal_[1].seed(lastVariation_, streams::kGlobalLfo2, grid);
     restartLfoDelay_ = false;
     pulse_.reset();
     freeBeat_ = cellBeat0_ = cellBeatPerSample_ = 0.0;
     cellBpm_ = 120.0;
     modWow_ = 0.0f;
     voiceParams_.lfoPrev[0] = voiceParams_.lfoPrev[1] = voiceParams_.lfoCur[0] = voiceParams_.lfoCur[1] = LfoFrame{};
-    voiceParams_.wheelPrev = voiceParams_.wheel = 0.0f;
+    // The held controllers (mod wheel, bend, pressure) are inputs, not state: a re-start in the middle of a session keeps them.
+    const float wheel = releaseMomentary ? 0.0f : wheelSmoother_.target();
+    const float bend = releaseMomentary ? 0.0f : bendSmoother_.target();
+    const float pressure = releaseMomentary ? 0.0f : pressureSmoother_.target();
+    voiceParams_.wheelPrev = voiceParams_.wheel = wheel;
     voiceParams_.pulseCutoffPrev = voiceParams_.pulseCutoff = 0.0f;
     cellSpeed_ = 1.0f;
     cellNotes_ = false;
     meters_ = Meters{};
     wheelSmoother_.setTime(5.0f, static_cast<float>(sampleRate_));
-    wheelSmoother_.snap(0.0f);
-    voiceParams_.bendPrevSemitones = voiceParams_.bendSemitones = 0.0f;
-    voiceParams_.pressurePrev = voiceParams_.pressure = 0.0f;
+    wheelSmoother_.snap(wheel);
+    voiceParams_.bendPrevSemitones = voiceParams_.bendSemitones = 0.0f;   // recomputed on the next tick
+    voiceParams_.pressurePrev = voiceParams_.pressure = pressure;
     pressureSmoother_.setTime(5.0f, static_cast<float>(sampleRate_));
-    pressureSmoother_.snap(0.0f);
+    pressureSmoother_.snap(pressure);
     bendSmoother_.setTime(5.0f, static_cast<float>(sampleRate_));
-    bendSmoother_.snap(0.0f);
+    bendSmoother_.snap(bend);
     for (int i = 0; i < kNumParams; ++i) {
         const ParamInfo& p = kParamInfo[i];
-        if (p.momentary) target_[i] = p.def;   // a reset never starts with a held Tape Stop or Freeze
+        if (p.momentary && releaseMomentary) target_[i] = p.def;   // a reset never starts with a held Tape Stop or Freeze
         const bool smooth = p.type == ParamType::Float && p.smoothingMs > 0.0f;
         smoothers_[i].setTime(smooth ? p.smoothingMs : 0.0f, static_cast<float>(sampleRate_));
         smoothers_[i].snap(target_[i]);
         dirty_[i] = false;
     }
+}
+
+void Engine::setTransport(const Transport& t) {
+    constexpr double kMaxPosition = 4503599627370496.0;   // 2^52: every integer is exact below this
+    transport_ = t;
+    if (!(transport_.positionSamples >= 0.0)) transport_.positionSamples = 0.0;   // NaN, negative, -infinity
+    else if (transport_.positionSamples > kMaxPosition) transport_.positionSamples = kMaxPosition;
 }
 
 void Engine::setParam(ParamId id, float plain) {
@@ -142,12 +210,12 @@ void Engine::applyEvent(const Event& e) {
             voices_.noteOn(e.data1, static_cast<float>(e.data2));
             break;
         case EventType::NoteOff: voices_.noteOff(e.data1); break;
-        case EventType::PitchBend: bendSmoother_.setTarget(e.value); break;
-        case EventType::ChannelPressure: pressureSmoother_.setTarget(e.value); break;
+        case EventType::PitchBend: bendSmoother_.setTarget(sanitiseUnit(e.value, -1.0f)); break;
+        case EventType::ChannelPressure: pressureSmoother_.setTarget(sanitiseUnit(e.value, 0.0f)); break;
         case EventType::AllNotesOff: voices_.allNotesOff(); break;
         case EventType::ControlChange:
             switch (e.data1) {
-                case 1: wheelSmoother_.setTarget(static_cast<float>(e.data2) * (1.0f / 127.0f)); break;
+                case 1: wheelSmoother_.setTarget(static_cast<float>(e.data2) / 127.0f); break;
                 case 64: voices_.setSustain(e.data2 >= 64); break;
                 case 120: voices_.allSoundOff(); break;
                 case 123: voices_.allNotesOff(); break;
@@ -156,8 +224,8 @@ void Engine::applyEvent(const Event& e) {
                     setParamNow(ParamId::tracking, v < 64.0f ? (v - 64.0f) / 64.0f : (v - 64.0f) / 63.0f);
                     break;
                 }
-                case 83: setParamNow(ParamId::age, static_cast<float>(e.data2) * (1.0f / 127.0f)); break;
-                case 84: setParamNow(ParamId::dream, static_cast<float>(e.data2) * (1.0f / 127.0f)); break;
+                case 83: setParamNow(ParamId::age, static_cast<float>(e.data2) / 127.0f); break;
+                case 84: setParamNow(ParamId::dream, static_cast<float>(e.data2) / 127.0f); break;
                 case 80: setParamNow(ParamId::tape_stop, e.data2 >= 64 ? 1.0f : 0.0f); break;      // momentary; the tape stop
                 case 81: setParamNow(ParamId::reverb_freeze, e.data2 >= 64 ? 1.0f : 0.0f); break;  // momentary; the reverb freeze
                 default: break;
@@ -215,6 +283,7 @@ void Engine::buildVoiceParams(int blockPos) {
     auto v = [this](ParamId id) { return eff_.values[static_cast<int>(id)]; };
     VoiceParams& p = voiceParams_;
     p.variation = static_cast<std::uint32_t>(v(ParamId::variation));
+    p.gridNow = counter_ / static_cast<std::uint64_t>(kGrid);
     p.osc1Octave = static_cast<int>(v(ParamId::osc1_octave));
     p.osc1Saw = v(ParamId::osc1_saw);
     p.osc1Pulse = v(ParamId::osc1_pulse);
@@ -268,9 +337,10 @@ void Engine::buildVoiceParams(int blockPos) {
 
     // LFOs: the global ones tick here, once per grid step; a voice interpolates prev -> cur.
     auto idx = [&v](ParamId id) { return static_cast<int>(v(id) + 0.5f); };
-    if (p.variation != lastVariation_) {
-        lfoGlobal_[0].seed(p.variation, streams::kGlobalLfo1);
-        lfoGlobal_[1].seed(p.variation, streams::kGlobalLfo2);
+    if (p.variation != lastVariation_ || reseedPending_) {
+        lastVariation_ = p.variation;
+        reseedPending_ = false;
+        reseedRandom(p.variation);
     }
     ModInputs globalIn;
     for (int k = 0; k < 2; ++k) {
@@ -332,14 +402,6 @@ void Engine::buildVoiceParams(int blockPos) {
     p.pulseCutoffPrev = p.pulseCutoff;
     p.pulseCutoff = pulse_.cutoffModOct();
 
-    if (p.variation != lastVariation_) {
-        lastVariation_ = p.variation;
-        tape_.reseed(lastVariation_, 0);
-        tracking_.reseed(lastVariation_, 0);
-        noise_.reseed(lastVariation_, 0);
-        chorus_.reseed(lastVariation_, 0);
-        echo_.reseed(lastVariation_, 0);
-    }
     ChorusParams cp;
     cp.mode = idx(ParamId::chorus_mode);
     cp.mix = v(ParamId::chorus_mix);
@@ -399,12 +461,56 @@ void Engine::buildVoiceParams(int blockPos) {
     cellSpeed_ = tape_.speedNow();
     cellNotes_ = voices_.activeVoices() > 0;
     cellGainDb_ = v(ParamId::master_gain);
+    cellQuietThr_ = 3.1623e-6f + chorus_.hissFloor();   // -110 dBFS, and the deck's own BBD hiss is not residue
     cellWidth_ = v(ParamId::width);
+}
+
+void Engine::reseedRandom(std::uint32_t variation) {
+    const std::uint64_t grid = counter_ / static_cast<std::uint64_t>(kGrid);
+    tape_.reseed(variation, grid);
+    tracking_.reseed(variation, grid);
+    noise_.reseed(variation, grid);
+    chorus_.reseed(variation, grid);
+    echo_.reseed(variation, grid);
+    lfoGlobal_[0].reseedLive(variation, grid);
+    lfoGlobal_[1].reseedLive(variation, grid);
+}
+
+void Engine::alignToTransport(int numFrames) {
+    const double pos = transport_.positionSamples;
+    bool realign = false;
+    if (transport_.playing) {
+        if (!playingPrev_) realign = true;
+        else if (pos != posPrev_) {
+            const double d = pos - expectedPos_;
+            realign = d > static_cast<double>(kGrid) || d < -static_cast<double>(kGrid);
+        }
+    }
+    if (realign) {
+        double r = std::floor(pos + 0.5);
+        if (!(r > 0.0)) r = 0.0;
+        std::uint64_t c = static_cast<std::uint64_t>(r);
+        c -= c % static_cast<std::uint64_t>(kGrid);
+        const bool freshDeck = !playingPrev_ && voices_.activeVoices() == 0 && tapeStop_.speed() == 1.0f && quietRun_ >= static_cast<long>(0.1 * sampleRate_);
+        if (c != counter_) {
+            counter_ = c;
+            for (int k = 0; k < qCount_; ++k) queue_[(qHead_ + k) % kEventQueue].time = c;   // pending events apply at once, in order
+        }
+        if (freshDeck) {
+            resetState(c, false);   // silent stop-to-play edge: a fresh deck at this position
+        } else {
+            reseedPending_ = true;
+        }
+    }
+    playingPrev_ = transport_.playing;
+    posPrev_ = pos;
+    expectedPos_ = pos + static_cast<double>(numFrames);
 }
 
 void Engine::process(float* left, float* right, int numFrames, const Event* events, int numEvents) {
     if (numFrames <= 0 || !left || !right) return;
-    enableFlushToZero();
+    if (ftz_) enableFlushToZero();
+    alignToTransport(numFrames);
 
     for (int i = 0; i < numEvents; ++i) {
         int off = events[i].offset;
@@ -424,11 +530,16 @@ void Engine::process(float* left, float* right, int numFrames, const Event* even
         stepSmoothers(seg);
         voiceParams_.cellOffset = phase;
         voices_.render(left + pos, right + pos, seg, voiceParams_);
-        pulse_.process(left + pos, right + pos, seg, cellBeat0_ + static_cast<double>(phase) * cellBeatPerSample_, cellBpm_);
+        pulse_.process(left + pos, right + pos, seg, cellBeat0_, phase, cellBpm_);
         chorus_.process(left + pos, right + pos, seg);
         echo_.process(left + pos, right + pos, seg, static_cast<float>(cellBpm_));
         reverb_.process(left + pos, right + pos, seg);
         tape_.process(left + pos, right + pos, seg);
+        for (int k = 0; k < seg; ++k) {   // the music and its tails (after the tape; the tracking buzz, the noise floor and the chorus hiss are generated, not residue) below -110 dBFS plus the chorus hiss?
+            const float a = left[pos + k], b = right[pos + k];
+            if ((a < cellQuietThr_ && a > -cellQuietThr_) && (b < cellQuietThr_ && b > -cellQuietThr_)) { if (quietRun_ < (1L << 30)) ++quietRun_; }
+            else quietRun_ = 0;
+        }
         tracking_.process(left + pos, right + pos, seg);
         tapeStop_.process(left + pos, right + pos, seg);
         noise_.process(left + pos, right + pos, seg, cellSpeed_, cellNotes_);
@@ -437,11 +548,24 @@ void Engine::process(float* left, float* right, int numFrames, const Event* even
         counter_ += static_cast<uint64_t>(seg);
     }
 
+    if (poisonNext_) {   // test only
+        poisonNext_ = false;
+        left[0] = std::numeric_limits<float>::quiet_NaN();
+    }
     float pl = 0.0f, pr = 0.0f;
+    bool bad = false;
     for (int i = 0; i < numFrames; ++i) {
         const float a = std::fabs(left[i]), b = std::fabs(right[i]);
         if (a > pl) pl = a;
         if (b > pr) pr = b;
+        if (!(a <= std::numeric_limits<float>::max()) || !(b <= std::numeric_limits<float>::max())) bad = true;   // NaN or Inf
+    }
+    if (bad) {
+        // Last line of defence: whatever blew up, never hand a non-finite sample to the host, and start the
+        // processing state afresh (a NaN in a feedback loop would otherwise stay there for good).
+        for (int i = 0; i < numFrames; ++i) left[i] = right[i] = 0.0f;
+        resetState(counter_, false);
+        pl = pr = 0.0f;
     }
     meters_.peakL = pl;
     meters_.peakR = pr;

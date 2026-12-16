@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Copies ../presets/**/*.json and ../test-midi/*.mid into web/public/ and writes presets/index.json:
-//   { "presets": [ { "file": "pads/warm-pad.json", "name": "Warm Pad", "group": "Pads" }, ... ] }
-// `file` is relative to presets/. The group is the sub-folder name (the root folder is "Factory").
-// Run by npm before dev, build and preview.
+//   { "presets": [ { "file": "factory/polyphonic/pads/slow-tide.json", "name": "Slow Tide", "group": "Polyphonic", "category": "Pads" }, ... ] }
+// `file` is relative to presets/. The list is the plug-in's program order too: Init (group "Init"), then every
+// Polyphonic preset, then every Monophonic one, each group by category and then name. A factory preset must sit at
+// factory/<polyphonic|monophonic>/<category>/<name>.json (tools/check_presets.py derives the group from poly_mode and
+// enforces it); anything else fails the build. Run by npm before dev, build and preview.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +12,11 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const project = join(here, '..', '..');
 const pub = join(here, '..', 'public');
+
+const GROUPS = ['polyphonic', 'monophonic']; // menu order
+// Plain code-unit order: the AU program order must not depend on the build host's locale.
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const titleCase = (s) => s.replace(/^./, (c) => c.toUpperCase());
 
 function* walk(dir) {
   for (const name of readdirSync(dir).sort()) {
@@ -20,7 +27,8 @@ function* walk(dir) {
 }
 
 export function buildIndex(srcDir) {
-  const presets = [];
+  const init = [];
+  const factory = [];
   for (const f of walk(srcDir)) {
     if (!f.endsWith('.json') || f.endsWith('index.json')) continue;
     const rel = relative(srcDir, f).split('\\').join('/');
@@ -31,11 +39,18 @@ export function buildIndex(srcDir) {
     } catch (e) {
       throw new Error(`${rel}: not valid JSON (${e.message})`);
     }
-    const dir = dirname(rel);
-    const group = dir === '.' ? 'Factory' : dir.split('/')[0].replace(/^./, (c) => c.toUpperCase());
-    presets.push({ file: rel, name, group });
+    const parts = rel.split('/');
+    if (rel === 'init.json') {
+      init.push({ file: rel, name, group: 'Init', category: '' });
+    } else if (parts.length === 4 && parts[0] === 'factory' && GROUPS.includes(parts[1])) {
+      factory.push({ file: rel, name, group: titleCase(parts[1]), category: titleCase(parts[2]) });
+    } else {
+      throw new Error(`${rel}: a preset must be init.json or factory/<polyphonic|monophonic>/<category>/<name>.json`);
+    }
   }
-  return { presets };
+  const order = (p) => GROUPS.indexOf(p.group.toLowerCase());
+  factory.sort((a, b) => order(a) - order(b) || cmp(a.category, b.category) || cmp(a.name, b.name));
+  return { presets: [...init, ...factory] };
 }
 
 function copyTree(src, dst, keep) {

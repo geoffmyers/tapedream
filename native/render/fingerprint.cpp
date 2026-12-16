@@ -146,6 +146,7 @@ FingerprintDiff compareFingerprints(const Fingerprint& a, const Fingerprint& b) 
     FingerprintDiff d;
     if (a.rmsDb.size() != b.rmsDb.size()) { d.shapeMismatch = true; return d; }
     auto cell = [&](double x, double y) {
+        if (!std::isfinite(x) || !std::isfinite(y)) { d.nonFinite = true; return; }   // NaN compares false with everything
         if (x <= kFpFloorDb && y <= kFpFloorDb) return;  // both below the floor: ignored
         d.maxDiffDb = std::max(d.maxDiffDb, std::fabs(x - y));
     };

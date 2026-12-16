@@ -97,7 +97,6 @@ inline float prewarpG(float fc, float fs) {
 }
 
 inline float dbToGain(float db) { return fastExp2(db * 0.166096405f); }          // 10^(db/20)
-inline float gainToDb(float g) { return 6.02059991f * fastLog2(g); }             // 20 log10(g)
 inline float semitonesToRatio(float st) { return fastExp2(st * (1.0f / 12.0f)); }
 
 }  // namespace td

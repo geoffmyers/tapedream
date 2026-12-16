@@ -45,8 +45,7 @@ void Echo::prepare(float sampleRate) {
     timeR_.setTime(kGlideMs, sr_);
     fb_.setTime(kSmoothMs, sr_);
     mix_.setTime(kSmoothMs, sr_);
-    wowWalk_.setRate(kWowRateHz, sr_);
-    flutterWalk_.setRate(kFlutterRateHz, sr_);
+    wander_.setFadeSamples(static_cast<long>(kRekeyFadeSeconds * sr_));
     reset();
 }
 
@@ -54,22 +53,29 @@ void Echo::reset() {
     line_[0].clear();
     line_[1].clear();
     for (int c = 0; c < 2; ++c) { lp_[c].reset(); grainLp_[c].reset(); hp_[c].reset(); }
-    wowWalk_ = SmoothRandom{};
-    flutterWalk_ = SmoothRandom{};
-    wowWalk_.setRate(kWowRateHz, sr_);
-    flutterWalk_.setRate(kFlutterRateHz, sr_);
     primed_ = false;
     tFb_ = tMix_ = tTimeL_ = tTimeR_ = -1.0f;
     lastTone_ = -1.0f;
     lastType_ = -1;
-    reseed(seed_, 0);
+    wander_.collapse();
+    wander_.at(0).key(seed_, counter_, sr_);
+    for (RandomStream& rs : rsGrain_) rs.reseed(seed_, counter_);
+}
+
+void Echo::Wander::key(std::uint64_t seed, std::uint64_t gridCounter, float sampleRate) {
+    *this = Wander{};
+    rsWow.reseed(seed, gridCounter);
+    rsFlutter.reseed(seed, gridCounter);
+    wowWalk.setRate(kWowRateHz, sampleRate);
+    flutterWalk.setRate(kFlutterRateHz, sampleRate);
 }
 
 void Echo::reseed(std::uint64_t seed, std::uint64_t counter) {
     seed_ = seed;
-    rsWow_.reseed(seed, counter);
-    rsFlutter_.reseed(seed, counter);
+    counter_ = counter;
     for (RandomStream& rs : rsGrain_) rs.reseed(seed, counter);
+    if (!primed_) { wander_.collapse(); wander_.at(0).key(seed, counter, sr_); return; }   // nothing has run yet
+    wander_.begin().key(seed, counter, sr_);
 }
 
 void Echo::setParams(const EchoParams& p) {
@@ -133,7 +139,12 @@ void Echo::process(float* l, float* r, int n, float bpm) {
         const float fb = fb_.next();
         float dry, wet;
         equalPowerGains(mix_.next(), dry, wet);
-        const float wander = wowSamples * wowWalk_.tick(rsWow_) + flutterSamples * flutterWalk_.tick(rsFlutter_);
+        float wander = wander_.at(0).tick(wowSamples, flutterSamples);
+        for (int t = 1; t < wander_.count(); ++t) {
+            const float wt = wander_.at(t).tick(wowSamples, flutterSamples);
+            wander += wander_.ramp(t) * (wt - wander);
+        }
+        wander_.advance();
 
         // Read before write: a delay of d samples is read at d - 1.
         const float times[2] = {tL, tR};

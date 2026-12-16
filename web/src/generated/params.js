@@ -146,7 +146,7 @@ export const PARAMS = [
   {"index": 121, "id": "hum_freq", "name": "Hum Freq", "group": "playback", "type": "enum", "min": 0.0, "max": 1.0, "def": 1.0, "curve": "stepped", "unit": "", "values": ["50", "60"], "age": false, "dream": "none", "momentary": false},
   {"index": 122, "id": "crackle_size", "name": "Crackle Size", "group": "playback", "type": "float", "min": 0.0, "max": 1.0, "def": 0.4, "curve": "linear", "unit": "", "values": null, "age": false, "dream": "none", "momentary": false},
   {"index": 123, "id": "noise_gate", "name": "Gate Noise Floor", "group": "playback", "type": "bool", "min": 0.0, "max": 1.0, "def": 0.0, "curve": "stepped", "unit": "", "values": null, "age": false, "dream": "none", "momentary": false},
-  {"index": 124, "id": "master_gain", "name": "Output", "group": "output", "type": "float", "min": -24.0, "max": 6.0, "def": -6.0, "curve": "linear", "unit": "dB", "values": null, "age": false, "dream": "none", "momentary": false},
+  {"index": 124, "id": "master_gain", "name": "Output", "group": "output", "type": "float", "min": -24.0, "max": 6.0, "def": -12.0, "curve": "linear", "unit": "dB", "values": null, "age": false, "dream": "none", "momentary": false},
   {"index": 125, "id": "width", "name": "Width", "group": "output", "type": "float", "min": 0.0, "max": 2.0, "def": 1.0, "curve": "linear", "unit": "", "values": null, "age": false, "dream": "none", "momentary": false}
 ];
 

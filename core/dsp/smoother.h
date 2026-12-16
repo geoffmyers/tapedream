@@ -26,6 +26,7 @@ public:
     bool active() const { return remaining_ > 0; }
     void snap(float v) { current_ = target_ = v; remaining_ = 0; }
     float current() const { return current_; }
+    float target() const { return target_; }
 
 private:
     float current_ = 0.0f, target_ = 0.0f, step_ = 0.0f;

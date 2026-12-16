@@ -338,7 +338,7 @@ inline constexpr ParamInfo kParamInfo[] = {
     {"hum_freq", "Hum Freq", "playback", ParamType::Enum, 0.0f, 1.0f, 1.0f, Curve::Stepped, "", 0.0f, 2, kValues_hum_freq, 0, DreamRole::None, 0, 0},
     {"crackle_size", "Crackle Size", "playback", ParamType::Float, 0.0f, 1.0f, 0.4f, Curve::Linear, "", 20.0f, 0, nullptr, 0, DreamRole::None, 0, 0},
     {"noise_gate", "Gate Noise Floor", "playback", ParamType::Bool, 0.0f, 1.0f, 0.0f, Curve::Stepped, "", 0.0f, 0, nullptr, 0, DreamRole::None, 0, 0},
-    {"master_gain", "Output", "output", ParamType::Float, -24.0f, 6.0f, -6.0f, Curve::Linear, "dB", 20.0f, 0, nullptr, 0, DreamRole::None, 0, 0},
+    {"master_gain", "Output", "output", ParamType::Float, -24.0f, 6.0f, -12.0f, Curve::Linear, "dB", 20.0f, 0, nullptr, 0, DreamRole::None, 0, 0},
     {"width", "Width", "output", ParamType::Float, 0.0f, 2.0f, 1.0f, Curve::Linear, "", 20.0f, 0, nullptr, 0, DreamRole::None, 0, 0},
 };
 

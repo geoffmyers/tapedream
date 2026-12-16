@@ -8,10 +8,22 @@ import { createKeyboard } from './keyboard.js';
 import { createDeck } from './deck.js';
 import { renderPanels } from './panels.js';
 import { createPresetMemory, loadFactoryList, parsePreset, serializePreset } from './presets.js';
-import { parseMidi } from './midi-file.js';
+import { parseMidiFile } from './midi-file.js';
 
 const memory = createPresetMemory();
-const host = createBrowserHost({ wasmUrl: 'tapedream.wasm', workletUrl });
+// Inside the Audio Unit's WebView JUCE defines window.__JUCE__ before the page loads; the browser has none. The JUCE
+// frontend module is imported only there: it defines window.__JUCE__ itself when it is missing.
+const inPlugin = typeof window.__JUCE__ !== 'undefined';
+let host;
+if (inPlugin) {
+  // Dynamic imports, so the browser build never loads (or ships to the page) the plugin-only modules.
+  const juce = await import('./vendored/juce/index.js');
+  const { createJuceHost } = await import('./juce-host.js');
+  host = createJuceHost({ getSliderState: juce.getSliderState, getNativeFunction: juce.getNativeFunction, backend: window.__JUCE__.backend });
+  document.documentElement.classList.add('plugin');
+} else {
+  host = createBrowserHost({ wasmUrl: 'tapedream.wasm', workletUrl });
+}
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -35,7 +47,7 @@ const GITHUB_PATH = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.
 // ---------------------------------------------------------------- page skeleton
 const app = $('#app');
 app.innerHTML = `
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="knobgrad" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#5a4635"/><stop offset="0.55" stop-color="#2a1f16"/><stop offset="1" stop-color="#120c08"/></radialGradient></defs></svg>
+  <svg width="0" height="0" class="defs" aria-hidden="true"><defs><radialGradient id="knobgrad" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#5a4635"/><stop offset="0.55" stop-color="#2a1f16"/><stop offset="1" stop-color="#120c08"/></radialGradient></defs></svg>
   <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ov-title">
     <div class="overlay-card">
       <h1 id="ov-title">Tapedream</h1>
@@ -60,6 +72,7 @@ app.innerHTML = `
       <span>View source on GitHub</span></a>
     <span class="foot-note">Keys: A W S E D F T G Y H U J K play C to C, O L P ; carry on, Z and X shift the octave.</span>
   </footer>
+  <div class="paused" id="paused" role="status" aria-live="polite" hidden>Audio paused. Tap to resume.</div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>`;
 
 const toastEl = $('#toast');
@@ -131,6 +144,7 @@ nextBtn.setAttribute('aria-label', 'Next preset');
 const nameInput = el('input', 'name-input');
 nameInput.type = 'text';
 nameInput.value = 'Init';
+nameInput.readOnly = inPlugin; // the DAW owns the project's state; programs are named by the factory list
 nameInput.maxLength = 60;
 nameInput.setAttribute('aria-label', 'Preset name for saving');
 const saveBtn = el('button', 'btn wide-btn', 'Save to file');
@@ -141,7 +155,8 @@ const fileInput = el('input');
 fileInput.type = 'file';
 fileInput.accept = '.json,application/json';
 fileInput.hidden = true;
-presetBar.append(prevBtn, presetSel, nextBtn, nameInput, saveBtn, loadBtn, fileInput);
+// Files are the browser's way to keep a preset; in the plugin the DAW saves the state and the factory list is the library.
+presetBar.append(prevBtn, presetSel, nextBtn, nameInput, ...(inPlugin ? [] : [saveBtn, loadBtn, fileInput]));
 
 let factory = [];
 let currentFile = '';
@@ -162,34 +177,50 @@ function applyPreset(text, label) {
   toast(notes.length ? `Loaded ${name} (${notes.join('; ')})` : `Loaded ${name}`);
   return true;
 }
+let presetRequest = 0; // a newer choice makes an older, slower fetch irrelevant
 async function loadFactory(file) {
+  const mine = ++presetRequest;
   try {
     const res = await fetch(`presets/${file}`);
     if (!res.ok) throw new Error(`${res.status}`);
-    if (applyPreset(await res.text(), file)) {
+    const text = await res.text();
+    if (mine !== presetRequest) return;
+    if (applyPreset(text, file)) {
       currentFile = file;
       presetSel.value = file;
       memory.set('lastPreset', file);
+    } else {
+      presetSel.value = currentFile; // the file was not a preset: the list goes back to what is loaded
     }
   } catch (e) {
+    if (mine !== presetRequest) return;
+    presetSel.value = currentFile; // the select shows what is really loaded, not the preset that failed
     toast(`Could not load preset ${file}: ${e.message}`, true);
   }
 }
+// Init first and outside any group, then one optgroup per group in the index's order (Polyphonic, Monophonic). Inside a
+// group the entries are already sorted by category then name; each shows "Category · Name" so the category is visible
+// without a third level of menu.
 function fillPresetList() {
   presetSel.textContent = '';
   const groups = new Map();
+  const option = (p, text) => {
+    const o = el('option', '', text);
+    o.value = p.file;
+    return o;
+  };
   for (const p of factory) {
+    if (!p.group || p.group === 'Init') {
+      presetSel.append(option(p, p.name));
+      continue;
+    }
     if (!groups.has(p.group)) groups.set(p.group, []);
     groups.get(p.group).push(p);
   }
   for (const [g, list] of groups) {
     const og = el('optgroup');
     og.label = g;
-    for (const p of list) {
-      const o = el('option', '', p.name);
-      o.value = p.file;
-      og.append(o);
-    }
+    for (const p of list) og.append(option(p, p.category ? `${p.category} \u00b7 ${p.name}` : p.name));
     presetSel.append(og);
   }
 }
@@ -215,13 +246,19 @@ saveBtn.addEventListener('click', () => {
   toast(`Saved ${a.download}`);
 });
 loadBtn.addEventListener('click', () => fileInput.click());
+const MAX_PRESET_BYTES = 1024 * 1024; // a preset is a few kilobytes: refuse anything absurd before reading it
 fileInput.addEventListener('change', async () => {
   const f = fileInput.files?.[0];
   fileInput.value = '';
   if (!f) return;
-  if (applyPreset(await f.text(), f.name.replace(/\.json$/i, ''))) {
-    currentFile = '';
-    memory.set('lastPreset', '');
+  try {
+    if (f.size > MAX_PRESET_BYTES) throw new Error('the file is larger than 1 MB');
+    if (applyPreset(await f.text(), f.name.replace(/\.json$/i, ''))) {
+      currentFile = '';
+      memory.set('lastPreset', '');
+    }
+  } catch (e) {
+    toast(`Could not load ${f.name}: ${e.message}`, true);
   }
 });
 
@@ -284,10 +321,13 @@ meterBox.innerHTML = `
   <div class="meter" title="Output level"><span class="m-name">R</span><div class="m-track"><div class="m-fill" id="mR"></div></div></div>
   <div class="meter cpu" title="Share of the audio quantum the engine uses"><span class="m-name">CPU</span><div class="m-track"><div class="m-fill" id="mC"></div></div><span class="m-num" id="mCn">0 %</span></div>
   <div class="m-voices" title="Sounding voices"><span id="mV">0</span> voices</div>`;
+// The plugin takes tempo, MIDI and playback from the DAW: only the meters stay.
 session.append(
-  group('Tempo', bpmInput, tapBtn),
-  group('MIDI', midiSel, chanSel, midiNote),
-  group('Test phrase', phraseSel, playBtn, stopBtn),
+  ...(inPlugin ? [] : [
+    group('Tempo', bpmInput, tapBtn),
+    group('MIDI', midiSel, chanSel, midiNote),
+    group('Test phrase', phraseSel, playBtn, stopBtn),
+  ]),
   meterBox,
 );
 
@@ -323,6 +363,7 @@ const midi = createMidiInput({
     }
   },
   onDevices(list) {
+    if (midiSel.options.length && list.length < midiSel.options.length - 1) releaseHeldNotes(); // a device went away mid-note
     const want = memory.get('midiDevice') || 'all';
     midiSel.textContent = '';
     midiSel.append(Object.assign(el('option', '', list.length ? 'All MIDI inputs' : 'No MIDI input found'), { value: 'all' }));
@@ -332,11 +373,14 @@ const midi = createMidiInput({
     midi.selectDevice(keep);
   },
 });
+// Notes held when the source changes (another device or channel, a cable pulled) would never get their note-off.
+const releaseHeldNotes = () => { host.allNotesOff?.(); keyboard.clearActive(); };
 midiSel.addEventListener('change', () => {
+  releaseHeldNotes();
   midi.selectDevice(midiSel.value);
   memory.set('midiDevice', midiSel.value);
 });
-chanSel.addEventListener('change', () => midi.setChannel(Number(chanSel.value)));
+chanSel.addEventListener('change', () => { releaseHeldNotes(); midi.setChannel(Number(chanSel.value)); });
 const savedChan = memory.get('midiChannel');
 if (savedChan) {
   chanSel.value = savedChan;
@@ -361,7 +405,11 @@ async function playPhrase() {
     if (!res.ok) throw new Error(`${res.status}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (mine !== phraseRequest) return;
-    host.playPhrase(parseMidi(bytes), { loop: true });
+    const file = parseMidiFile(bytes);
+    // The phrase plays at the tempo it was written for (the jazz files are 84 BPM), so its bars loop without a gap and the
+    // tempo-synced echo and Pulse follow it. The field stays editable: a later change applies from the next pass.
+    setBpm(file.bpm);
+    host.playPhrase(file.events, { loop: true });
     phrasePlaying = name;
   } catch (e) {
     toast(`Could not play the phrase: ${e.message}`, true);
@@ -384,35 +432,60 @@ const mV = $('#mV');
 let dispL = 0;
 let dispR = 0;
 const level = (peak) => (peak <= 0.001 ? 0 : Math.max(0, Math.min(1, 1 + (20 * Math.log10(peak)) / 60)));
-function tick() {
-  if (phraseLooping && !host.running) stopLoop(); // the audio stopped: nothing is looping any more
-  const m = host.meters();
-  dispL = Math.max(level(m.peakL), dispL - 0.012);
-  dispR = Math.max(level(m.peakR), dispR - 0.012);
-  mL.style.width = `${(dispL * 100).toFixed(1)}%`;
-  mR.style.width = `${(dispR * 100).toFixed(1)}%`;
-  mL.classList.toggle('clip', m.peakL >= 1);
-  mR.classList.toggle('clip', m.peakR >= 1);
-  const cpu = Math.max(0, Math.min(1, m.cpu));
-  mC.style.width = `${(cpu * 100).toFixed(0)}%`;
-  mC.classList.toggle('hot', cpu > 0.7);
-  mCn.textContent = `${Math.round(cpu * 100)} %`;
-  mV.textContent = String(Math.round(m.voices));
+// The meters redraw about 30 times a second, and only the values that changed are written to the page.
+const METER_FRAME_MS = 33;
+let lastMeterDraw = 0;
+const shown = { l: '', r: '', c: '', cn: '', v: '', clipL: false, clipR: false, hot: false };
+const setText = (node, key, text) => { if (shown[key] !== text) { shown[key] = text; node.textContent = text; } };
+const setWidth = (node, key, text) => { if (shown[key] !== text) { shown[key] = text; node.style.width = text; } };
+function tick(now) {
+  if (phraseLooping && !host.running) { stopLoop(); host.stopPhrase(); } // the audio stopped: nothing is looping any more
+  if (now - lastMeterDraw >= METER_FRAME_MS) {
+    lastMeterDraw = now;
+    const m = host.meters();
+    dispL = Math.max(level(m.peakL), dispL - 0.012 * 2);
+    dispR = Math.max(level(m.peakR), dispR - 0.012 * 2);
+    setWidth(mL, 'l', `${(dispL * 100).toFixed(1)}%`);
+    setWidth(mR, 'r', `${(dispR * 100).toFixed(1)}%`);
+    if (shown.clipL !== m.peakL >= 1) mL.classList.toggle('clip', (shown.clipL = m.peakL >= 1));
+    if (shown.clipR !== m.peakR >= 1) mR.classList.toggle('clip', (shown.clipR = m.peakR >= 1));
+    const cpu = Math.max(0, Math.min(1, m.cpu));
+    setWidth(mC, 'c', `${(cpu * 100).toFixed(0)}%`);
+    if (shown.hot !== cpu > 0.7) mC.classList.toggle('hot', (shown.hot = cpu > 0.7));
+    setText(mCn, 'cn', `${Math.round(cpu * 100)} %`);
+    setText(mV, 'v', String(Math.round(m.voices)));
+  }
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
 
 host.onError((msg) => toast(msg, true));
 
+// ---------------------------------------------------------------- audio paused (a call, the lock screen, a route change)
+// The browser suspends or interrupts the context; only a user gesture (or coming back to the page) may resume it.
+const pausedBanner = $('#paused');
+let started = inPlugin;
+const showPaused = () => { pausedBanner.hidden = !started || host.running; };
+host.onRunningChange?.(showPaused);
+const wake = () => { if (started && !host.running) host.resume?.(); showPaused(); };
+window.addEventListener('pointerdown', wake, true);
+window.addEventListener('keydown', wake, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+
 // ---------------------------------------------------------------- start overlay
 const overlay = $('#overlay');
+// The page behind the start card is not reachable (focus, keys, screen readers) until the audio has started.
+const INERT_BEHIND_OVERLAY = ['.top', '.stage', '.dock', '.foot'];
+if (!inPlugin) for (const sel of INERT_BEHIND_OVERLAY) $(sel)?.setAttribute('inert', '');
 const startBtn = $('#start');
 startBtn.addEventListener('click', async () => {
   startBtn.disabled = true;
   startBtn.textContent = 'Starting\u2026';
   try {
     await host.start();
+    started = true;
     overlay.remove();
+    for (const sel of INERT_BEHIND_OVERLAY) $(sel)?.removeAttribute('inert');
     const r = await midi.start();
     midiNote.textContent = r.ok ? '' : 'Web MIDI is unavailable here; use the computer keys.';
     if (!r.ok) midiSel.replaceChildren(Object.assign(el('option', '', 'No MIDI access'), { value: 'all' }));
@@ -423,10 +496,36 @@ startBtn.addEventListener('click', async () => {
     $('#ov-note').classList.add('error');
   }
 });
-startBtn.focus();
+if (inPlugin) overlay.remove(); // the DAW starts the audio
+else startBtn.focus();
+
+// The DAW selected one of the plugin's programs: show its name and place the list on it.
+host.onPresetChange?.(({ name, file }) => {
+  nameInput.value = name;
+  deck.setName(name);
+  if (file && factory.some((p) => p.file === file)) {
+    currentFile = file;
+    presetSel.value = file;
+  }
+  varInput.value = String(host.getParam(variationIdx));
+});
 
 // ---------------------------------------------------------------- boot: presets
 (async () => {
+  if (inPlugin) {
+    // The project's own state is already loaded: opening the editor never changes a sound. Show where it stands.
+    const r = await host.factoryPresets();
+    factory = r.presets;
+    fillPresetList();
+    const cur = r.current ?? {};
+    nameInput.value = cur.name || 'Init';
+    deck.setName(nameInput.value);
+    if (cur.file) {
+      currentFile = cur.file;
+      presetSel.value = cur.file;
+    }
+    return;
+  }
   factory = await loadFactoryList();
   fillPresetList();
   if (!factory.length) {

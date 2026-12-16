@@ -13,6 +13,7 @@
 #include "fx/echo.h"
 #include "fx/reverb.h"
 #include "tapedream/engine.h"
+#include "test_util.h"
 
 #if defined(__SSE__)
 #include <xmmintrin.h>
@@ -525,13 +526,12 @@ TEST_CASE("reverb_mix_is_equal_power_and_dry_exact_at_zero") {
 
 // ---------- denormals ----------
 
-TEST_CASE("long_tail_no_denormal_slowdown") {
-#if defined(__SSE__)
-    _mm_setcsr(_mm_getcsr() & ~0x8040u);   // earlier engine tests switch flush-to-zero on for this thread: undo it
-#endif
-    using Clock = std::chrono::steady_clock;
-    // Reverb and each echo type: noise for a second, then a minute of silence. The cost per second
-    // of the late tail must stay within 1.5x of the first second of silence.
+TEST_CASE("long_tail_never_touches_a_denormal") {
+    tdtest::clearFlushToZero();   // earlier engine tests switch flush-to-zero on for this thread (x86 and arm64): undo it
+    // Reverb and each echo type: noise for a second, then silence while the tail runs down through the denormal range.
+    // The CPU's sticky exception flags say exactly whether a denormal operand or an underflow ever happened (a timing
+    // comparison is noisy on a loaded host and the denormal window is short). Short decay and repeat times make the
+    // tails cross the range within seconds. With the guards in core/ knocked out the flags are set (checked by hand).
     struct Unit {
         const char* name;
         std::function<void(float*, float*, int)> process;
@@ -539,19 +539,25 @@ TEST_CASE("long_tail_no_denormal_slowdown") {
     AmbientReverb rv;
     rv.prepare(kSr);
     ReverbParams rp;
-    rp.decay = 4.0f;
+    rp.decay = 0.2f;
     rp.mix = 1.0f;
     rp.shimmer = 0.5f;
     rv.setParams(rp);
-    Echo ec;
-    ec.prepare(kSr);
-    EchoParams ep;
-    ep.feedback = 0.9f;
-    ep.mix = 1.0f;
-    ep.timeMs = 250.0f;
-    ec.setParams(ep);
-    std::vector<Unit> units = {{"reverb", [&](float* a, float* b, int n) { rv.process(a, b, n); }},
-                               {"echo", [&](float* a, float* b, int n) { ec.process(a, b, n, 120.0f); }}};
+    std::vector<Unit> units = {{"reverb", [&](float* a, float* b, int n) { rv.process(a, b, n); }}};
+    std::vector<std::unique_ptr<Echo>> echoes;
+    for (int type = 0; type < 3; ++type) {
+        auto ec = std::make_unique<Echo>();
+        ec->prepare(kSr);
+        EchoParams ep;
+        ep.type = type;
+        ep.feedback = 0.9f;
+        ep.mix = 1.0f;
+        ep.timeMs = 10.0f;
+        ec->setParams(ep);
+        Echo* raw = ec.get();
+        echoes.push_back(std::move(ec));
+        units.push_back({type == 0 ? "echo type 0" : (type == 1 ? "echo type 1" : "echo type 2"), [raw](float* a, float* b, int n) { raw->process(a, b, n, 120.0f); }});
+    }
     for (Unit& u : units) {
         TestNoise noise;
         std::vector<float> l(512), r(512);
@@ -559,24 +565,18 @@ TEST_CASE("long_tail_no_denormal_slowdown") {
             for (size_t i = 0; i < 512; ++i) l[i] = r[i] = 0.5f * noise.next();
             u.process(l.data(), r.data(), 512);
         }
-        std::vector<double> perSecond;
-        const int blocksPerSecond = 93;
-        for (int sec = 0; sec < 60; ++sec) {
-            const auto t0 = Clock::now();
-            for (int b = 0; b < blocksPerSecond; ++b) {
-                std::fill(l.begin(), l.end(), 0.0f);
-                std::fill(r.begin(), r.end(), 0.0f);
-                u.process(l.data(), r.data(), 512);
-            }
-            perSecond.push_back(std::chrono::duration<double>(Clock::now() - t0).count());
+        tdtest::clearDenormalFlags();
+        long subnormals = 0;
+        for (int b = 0; b < 93 * 15; ++b) {   // 15 s of silence
+            std::fill(l.begin(), l.end(), 0.0f);
+            std::fill(r.begin(), r.end(), 0.0f);
+            u.process(l.data(), r.data(), 512);
+            for (size_t i = 0; i < 512; ++i)
+                if (std::fpclassify(l[i]) == FP_SUBNORMAL || std::fpclassify(r[i]) == FP_SUBNORMAL) ++subnormals;
         }
-        // Median of the first five seconds against the median of the late seconds: one scheduler
-        // hiccup on a busy host cannot fail it, a denormal slowdown (10..100x) still does.
-        auto median = [](std::vector<double> v) { std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
-        const double first = median(std::vector<double>(perSecond.begin(), perSecond.begin() + 5));
-        const double late = median(std::vector<double>(perSecond.begin() + 5, perSecond.end()));
-        INFO(u.name << ": first seconds " << first << " s, late seconds (median) " << late << " s");
-        CHECK(late < 1.5 * first);
+        INFO(u.name);
+        CHECK(subnormals == 0);
+        CHECK(!tdtest::denormalFlagsSet());
     }
 }
 
@@ -590,7 +590,7 @@ std::unique_ptr<Engine> fxEngine(std::initializer_list<P> ps, double sr = 48000.
     auto e = std::make_unique<Engine>();
     e->prepare(sr, maxBlock);
     e->setParam(ParamId::age, 0.0f);
-    e->setParam(ParamId::master_gain, 0.0f);
+    e->setParam(ParamId::master_gain, 0.0f);   // 0 dB setting = +6 dB net (fixed makeup)
     for (const P& p : ps) e->setParam(p.id, p.v);
     e->reset();
     return e;

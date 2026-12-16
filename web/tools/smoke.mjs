@@ -157,6 +157,21 @@ async function run() {
       return document.querySelector('.name-input').value;
     })()`);
     check(loaded === 'Init', `preset loads (name box shows "${loaded}")`);
+    // The menu: Init first and outside any group, then the Polyphonic and Monophonic optgroups; a preset from each loads.
+    check(await evalJs('(() => { const s = document.querySelector("#preset"); return s.firstElementChild.tagName === "OPTION" && s.firstElementChild.textContent === "Init"; })()'), 'the preset menu starts with Init, outside any group');
+    check(await evalJs('JSON.stringify([...document.querySelectorAll("#preset optgroup")].map((g) => g.label)) === JSON.stringify(["Polyphonic", "Monophonic"])'), 'the preset menu has the Polyphonic and Monophonic groups, in that order');
+    for (const [group, label, want] of [['Polyphonic', 'Pads \u00b7 Slow Tide', 'Slow Tide'], ['Monophonic', 'Bass \u00b7 Warm Sub', 'Warm Sub']]) {
+      const got = await evalJs(`(async () => {
+        const o = [...document.querySelectorAll('#preset optgroup[label="${group}"] option')].find((x) => x.textContent === ${JSON.stringify(label)});
+        if (!o) return 'missing';
+        const sel = document.querySelector('#preset'); sel.value = o.value; sel.dispatchEvent(new Event('change'));
+        await new Promise((r) => setTimeout(r, 600));
+        return document.querySelector('.name-input').value;
+      })()`);
+      check(got === want, `a ${group} preset loads from its group ("${got}")`);
+    }
+    // Back to Init: the later checks (a jazz chord of 4+ voices) need a polyphonic sound, and the last one loaded is monophonic.
+    await evalJs(`(async () => { const sel = document.querySelector('#preset'); sel.value = 'init.json'; sel.dispatchEvent(new Event('change')); await new Promise((r) => setTimeout(r, 600)); })()`);
     await evalJs('window.__tapedream.host.setParam(0, 0.8)'); // age to 80 %: the deck label follows
     await sleep(300);
 
@@ -191,6 +206,7 @@ async function run() {
     check(await evalJs('!!document.querySelector("#sessionbar select[aria-label=\\"Test phrase\\"] optgroup[label=Jazz] option[value=\\"jazz/blues-in-f\\"]")'), 'the Jazz optgroup lists the blues phrase');
     await evalJs('(() => { const sel = document.querySelector("#sessionbar select[aria-label=\\"Test phrase\\"]"); sel.value = "jazz/blues-in-f"; [...document.querySelectorAll("#sessionbar .btn")].find((b) => b.textContent === "Play").click(); })()');
     check(await waitFor('window.__tapedream.host.meters().voices >= 4', 5000), 'a jazz chord sounds (4+ voices)');
+    check(await waitFor('document.querySelector("#sessionbar input[aria-label^=\\"Tempo\\"]").value === "84"', 3000), 'the jazz phrase sets the tempo to its own 84 BPM');
     await evalJs('[...document.querySelectorAll("#sessionbar .btn")].find((b) => b.textContent === "Stop").click()');
     check(await waitFor('window.__tapedream.host.meters().voices === 0', 8000), 'Stop ends the jazz phrase');
 

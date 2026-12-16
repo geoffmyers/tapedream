@@ -1,5 +1,4 @@
-// Builds the panels from layout.json. Panels flagged "pending" are drawn dimmed, labelled "coming soon"
-// and inert until the section is built (the engine ignores their parameters today).
+// Builds the panels from layout.json. A panel flagged "pending" is drawn dimmed and inert (none is today).
 import layout from './layout.json' with { type: 'json' };
 import { PARAMS, PARAM_INDEX } from './generated/params.js';
 import { createControl, createKnob } from './controls.js';
@@ -36,7 +35,7 @@ export function renderPanels(mount, host) {
   performance.classList.add('performance');
 
   for (const spec of layout.panels) mount.append(panel(spec, add));
-  return { controls, hero, performance, variationId: layout.hero.variation };
+  return { controls, hero, performance };
 }
 
 function panel(spec, add) {
@@ -54,10 +53,6 @@ function panel(spec, add) {
   if (spec.pending) {
     sec.classList.add('pending');
     sec.setAttribute('inert', '');
-    const tag = document.createElement('span');
-    tag.className = 'soon';
-    tag.textContent = 'coming soon';
-    head.append(tag);
   }
   return sec;
 }

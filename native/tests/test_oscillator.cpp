@@ -65,7 +65,11 @@ VoiceParams cleanParams() {
     return p;
 }
 
-std::vector<float> renderVoice(int index, int note, const VoiceParams& p, int n, double sr = 48000.0) {
+// `index` is the voice slot; the note's random draws are keyed by its start position, not the slot, so the
+// "other voice" of a comparison is the same note started at another position (gridNow = index).
+std::vector<float> renderVoice(int index, int note, const VoiceParams& pIn, int n, double sr = 48000.0) {
+    VoiceParams p = pIn;
+    p.gridNow = static_cast<std::uint64_t>(index);
     Voice v;
     v.prepare(sr, index);
     v.noteOn(note, 127.0f);
@@ -394,4 +398,50 @@ TEST_CASE("oscillator_section_is_block_size_independent") {
     float peak = 0.0f;
     for (float v : ref) peak = std::max(peak, std::fabs(v));
     CHECK(peak > 0.05f);
+}
+
+// Task 21: the pink filter runs on every white draw whatever the noise level, so noise that rises later (the knob, or a
+// mod-matrix route into it with the knob at 0) starts from a warm filter. Reference: the same patch with the level at 1e-30,
+// where the noise is drawn and filtered in any implementation and adds nothing audible (1e-31 on a signal of order 0.1).
+namespace {
+std::vector<float> noiseRise(float startLevel, bool viaMatrix) {
+    Engine e;
+    e.prepare(48000.0, 128);
+    e.setParam(ParamId::noise_level, startLevel);
+    e.setParam(ParamId::noise_color, 0.5f);
+    e.setParam(ParamId::aenv_sustain, 1.0f);
+    if (viaMatrix) {
+        e.setParam(ParamId::mod1_src, 6.0f);   // mod wheel
+        e.setParam(ParamId::mod1_dst, 10.0f);  // noise
+        e.setParam(ParamId::mod1_amount, 1.0f);
+    }
+    e.reset();
+    std::vector<float> out;
+    std::vector<float> l(128), r(128);
+    const Event on{0, EventType::NoteOn, 0, 57, 100, 0.0f};
+    for (int b = 0; b < 300; ++b) {
+        std::vector<Event> ev;
+        if (b == 0) ev.push_back(on);
+        if (b == 150) {   // the noise comes up mid-note
+            if (viaMatrix) ev.push_back(Event{0, EventType::ControlChange, 0, 1, 127, 0.0f});
+            else e.setParam(ParamId::noise_level, 0.6f);
+        }
+        e.process(l.data(), r.data(), 128, ev.data(), static_cast<int>(ev.size()));
+        out.insert(out.end(), l.begin(), l.end());
+    }
+    return out;
+}
+}  // namespace
+
+TEST_CASE("noise_rising_mid_note_starts_from_a_warm_filter") {
+    for (bool viaMatrix : {false, true}) {
+        const auto a = noiseRise(0.0f, viaMatrix);
+        const auto b = noiseRise(1e-30f, viaMatrix);
+        REQUIRE(a.size() == b.size());
+        double maxDiff = 0.0, peak = 0.0;
+        for (size_t i = 0; i < a.size(); ++i) { maxDiff = std::max(maxDiff, static_cast<double>(std::fabs(a[i] - b[i]))); peak = std::max(peak, static_cast<double>(std::fabs(a[i]))); }
+        INFO("via matrix " << viaMatrix << ": max difference " << maxDiff << ", peak " << peak);
+        CHECK(peak > 0.01);   // there is sound, and the noise did come up
+        CHECK(maxDiff < 1e-9);
+    }
 }

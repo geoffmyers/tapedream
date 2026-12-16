@@ -1,0 +1,26 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Basement Tape",
+  "author": "Tapedream",
+  "tags": ["lofi", "key", "crackle", "noise", "worn"],
+  "notes": "Lo-fi keys from a tape dubbed five times and left in a damp basement: hiss, mains hum, record-style crackle and a low rumble run under the notes, the print-through ghosts every sound and the top end is gone. A soft tremolo electric piano underneath. The noise is the point, so listen between the notes.",
+  "params": {
+    "age": 0.9, "dream": 0.4, "variation": 3,
+    "osc1_saw": 0.3, "osc1_pulse": 0.6, "osc1_pw": 0.5, "osc1_sub": 0.5,
+    "osc2_wave": "triangle", "osc2_level": 1, "osc2_coarse": 12, "osc2_fine": 5,
+    "poly_mode": "poly", "drift": 0.4, "voice_variance": 0.8,
+    "hpf": 90, "cutoff": 2200, "resonance": 0.1, "filter_drive": 0.1, "filter_env": 0.4, "key_track": 0.6, "filter_velocity": 0.3,
+    "fenv_attack": 0.003, "fenv_decay": 0.5, "fenv_sustain": 0.15, "fenv_release": 0.5,
+    "aenv_attack": 0.004, "aenv_decay": 1.4, "aenv_sustain": 0.2, "aenv_release": 0.6, "amp_velocity": 0.4,
+    "lfo1_shape": "sine", "lfo1_rate": 5,
+    "mod1_src": "lfo1", "mod1_dst": "amp", "mod1_amount": 0.12,
+    "chorus_mode": "I", "chorus_mix": 0.3, "chorus_noise": 0.5,
+    "echo_type": "analog", "echo_time": 300, "echo_feedback": 0.3, "echo_tone": 0.3, "echo_mix": 0.12,
+    "reverb_size": 0.5, "reverb_decay": 2.5, "reverb_damping": 0.6, "reverb_mix": 0.15,
+    "tape_drive": 0.6, "tape_bump": 0.5, "tape_hf_loss": 0.6, "tape_wow": 0.55, "tape_flutter": 0.4, "tape_drift": 0.4,
+    "tape_sag": 0, "tape_dropouts": 0, "tape_azimuth": 0.5, "tape_print": 0.8, "tape_generations": 5,
+    "hiss": 0.6, "hum": 0.35, "hum_freq": "60", "crackle": 0.75, "crackle_size": 0.55, "rumble": 0.4,
+    "master_gain": 5.1
+  }
+}

@@ -97,6 +97,14 @@ export function createKeyboard({ onNoteOn, onNoteOff, onOctave }) {
   };
   el.addEventListener('pointerup', release);
   el.addEventListener('pointercancel', release);
+  // A click that no pointer made (assistive technology or a script activating the key button, detail 0) plays a short note.
+  el.addEventListener('click', (e) => {
+    const k = e.target.closest?.('.key');
+    if (!k || e.detail !== 0) return;
+    const note = Number(k.dataset.note);
+    start(note, 100);
+    setTimeout(() => stop(note), 400);
+  });
 
   const typing = (t) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName));
 
@@ -152,10 +160,5 @@ export function createKeyboard({ onNoteOn, onNoteOff, onOctave }) {
       keyEls.forEach((k) => k.classList.remove('down'));
     },
     shiftOctave: (d) => setShift(shift + d),
-    destroy() {
-      window.removeEventListener('keydown', keydown);
-      window.removeEventListener('keyup', keyup);
-      window.removeEventListener('blur', blur);
-    },
   };
 }

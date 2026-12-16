@@ -15,10 +15,7 @@ endif()
 add_compile_options(-ffp-contract=off)
 
 # ---- core: the engine library (no dependencies beyond the standard library) ----
-add_library(tapedream_core STATIC
-  core/params.cpp core/macros.cpp core/engine.cpp core/c_api.cpp core/voice/voice.cpp core/voice/allocator.cpp core/voice/oscillator.cpp core/fx/tape.cpp core/fx/noisefloor.cpp core/fx/chorus.cpp core/fx/echo.cpp core/fx/reverb.cpp core/fx/tracking.cpp core/fx/tapestop.cpp)
-target_include_directories(tapedream_core PUBLIC core core/include)
-target_compile_options(tapedream_core PRIVATE -Wall -Wextra -Werror)
+add_subdirectory(core)
 
 # ---- tests ----
 include(CTest)
@@ -26,7 +23,7 @@ include(FetchContent)
 # doctest is header-only: fetch it without running its (old-policy) CMakeLists.
 FetchContent_Declare(doctest
   GIT_REPOSITORY https://github.com/doctest/doctest.git
-  GIT_TAG v2.4.11
+  GIT_TAG ae7a13539fb71f270b87eb2e874fbac80bc8dda2  # v2.4.11, pinned by commit (a tag can be moved)
   SOURCE_SUBDIR do-not-add-subdirectory)
 FetchContent_MakeAvailable(doctest)
 add_library(doctest_headers INTERFACE)
@@ -35,7 +32,7 @@ target_include_directories(doctest_headers SYSTEM INTERFACE ${doctest_SOURCE_DIR
 # ---- native tools: renderer, compare, I/O (nlohmann/json is linked only here, never by core) ----
 FetchContent_Declare(nlohmann_json
   GIT_REPOSITORY https://github.com/nlohmann/json.git
-  GIT_TAG v3.12.0)  # released 2025-04-11
+  GIT_TAG 55f93686c01528224f448c19128836e7df245f72)  # v3.12.0 (released 2025-04-11), pinned by commit
 FetchContent_MakeAvailable(nlohmann_json)
 add_library(tapedream_io STATIC
   native/render/wav.cpp native/render/midi_file.cpp native/render/preset.cpp native/render/fingerprint.cpp)
@@ -48,6 +45,12 @@ target_compile_options(tapedream-render PRIVATE -Wall -Wextra -Werror)
 add_executable(tapedream-compare native/tools/compare_main.cpp)
 target_link_libraries(tapedream-compare PRIVATE tapedream_io)
 target_compile_options(tapedream-compare PRIVATE -Wall -Wextra -Werror)
+
+# The performance gate: 8 voices and every effect at maximum, as a fraction of one core (ctest -L slow; the AU
+# workflow runs it on the M1 with the limit of 10 %).
+add_executable(tapedream-bench native/bench/main.cpp)
+target_link_libraries(tapedream-bench PRIVATE tapedream_core)
+target_compile_options(tapedream-bench PRIVATE -Wall -Wextra -Werror)
 
 add_executable(tapedream-dump-param-curves native/tools/dump_param_curves.cpp)
 target_link_libraries(tapedream-dump-param-curves PRIVATE tapedream_core)
@@ -66,6 +69,13 @@ add_test(NAME tapedream_tests COMMAND tapedream_tests -tce=long_run_extremes)
 add_test(NAME tapedream_slow COMMAND tapedream_tests -tc=long_run_extremes)
 set_tests_properties(tapedream_slow PROPERTIES LABELS slow TIMEOUT 900)
 
+# Performance regression guards (ctest -L slow). The x86 host (i9-14900K, a busy TrueNAS) measured 11.4 to 11.9 % of
+# one core for 8 voices with every effect at maximum; the guard is 20 % so only a real regression trips it. The
+# 10 % gate that counts is the M1's, in tapedream-au.yml. The second test is the fresh-deck edge at block 32 and 96 kHz.
+add_test(NAME tapedream_bench COMMAND tapedream-bench --seconds 60 --max-fraction 0.20)
+add_test(NAME tapedream_bench_fresh_deck COMMAND tapedream-bench --fresh-deck --rate 96000 --block 32 --max-ratio 1.0)
+set_tests_properties(tapedream_bench tapedream_bench_fresh_deck PROPERTIES LABELS slow TIMEOUT 300)
+
 # Python tooling tests and the determinism lint (core/ must not call libm transcendentals).
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
@@ -73,7 +83,16 @@ if(Python3_FOUND)
   add_test(NAME test_check_no_libm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_no_libm.py)
   add_test(NAME check_presets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_presets.py)
   add_test(NAME test_check_presets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_presets.py)
+  add_test(NAME test_chord_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_chord_check.py)
+  add_test(NAME test_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_compare.py $<TARGET_FILE:tapedream-compare>)
+  add_test(NAME test_render_cli COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_render_cli.py $<TARGET_FILE:tapedream-render>)
   add_test(NAME test_jazz_midi COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_jazz_midi.py)
+  add_test(NAME test_pack_web_bundle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_pack_web_bundle.py)
+  # The release tooling is mono-repo only (excluded from the public snapshot): its tests run only where it exists.
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/release.sh)
+    add_test(NAME test_release_probes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_release_probes.py)
+    add_test(NAME test_release_scan COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_release_scan.py)
+  endif()
 endif()
 
 if(Python3_FOUND)

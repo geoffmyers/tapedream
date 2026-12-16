@@ -4,11 +4,12 @@ the spectral fingerprint in native/tests/golden/<preset>.json.
 
   golden.py update [--render BIN]   write the golden files
   golden.py check  [--render BIN]   exit 1 if a preset's fingerprint differs by more than 0.5 dB in any
-                                    cell, or if its golden file is missing
+                                    cell (a NaN counts), if its golden file is missing, or if a golden file
+                                    has no preset any more
 
 Presets: presets/init.json and presets/factory/**/*.json. The golden name is the path under presets/
-without the extension, with '/' replaced by '-' (init.json -> init.json, factory/pads/warm.json ->
-factory-pads-warm.json). Cells below -90 dB are clamped by the renderer and ignored when both sides are.
+without the extension, with '/' replaced by '-' (init.json -> init.json, factory/polyphonic/pads/warm.json ->
+factory-polyphonic-pads-warm.json). Cells below -90 dB are clamped by the renderer and ignored when both sides are.
 """
 import argparse
 import json
@@ -64,6 +65,8 @@ def diff(golden, now):
     worst, where = 0.0, ""
     for k, x in a.items():
         y = b[k]
+        if x != x or y != y:   # NaN compares false with everything: it must never pass as "no difference"
+            return float("inf"), f"channel {k[0]} window {k[1]} {k[2]}: not a number"
         if x <= FLOOR_DB and y <= FLOOR_DB:
             continue
         if abs(x - y) > worst:
@@ -105,6 +108,11 @@ def main():
                 failures.append(f"{name}: differs by {worst:.2f} dB (limit {TOLERANCE_DB}) at {where}")
             else:
                 print(f"ok {name} (max diff {worst:.2f} dB)")
+    if args.mode == "check":
+        names = {golden_name(p) for p in files}
+        for g in sorted(GOLDEN_DIR.glob("*.json")):
+            if g.stem not in names:
+                failures.append(f"{g.stem}: stale golden file with no preset ({g.relative_to(ROOT)}); delete it or run golden.py update")
     if failures:
         print("GOLDEN CHECK FAILED:", file=sys.stderr)
         for f in failures:

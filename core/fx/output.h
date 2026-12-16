@@ -1,4 +1,4 @@
-// Output stage: master gain (dB), stereo width (mid/side) and a lookahead-free soft-knee limiter.
+// Output stage: master gain (dB) plus a fixed +6 dB makeup, stereo width (mid/side) and a lookahead-free soft-knee limiter.
 // The limiter is a linked static curve: below the knee (-3 dBFS) it is exactly transparent; above,
 // the peak of the louder channel is bent smoothly (tanh) toward the ceiling (-0.3 dBFS), which it
 // never reaches, and both channels share the resulting gain so the stereo image does not move.
@@ -18,7 +18,7 @@ public:
     void reset() { primed_ = false; }
     // gainDb and width are held for the whole call (the engine passes grid-tick values).
     void process(float* l, float* r, int n, float gainDb, float width) {
-        const float g = dbToGain(gainDb);
+        const float g = dbToGain(gainDb + kMakeupDb);
         if (!primed_) { gain_ = g; width_ = width; primed_ = true; }
         for (int i = 0; i < n; ++i) {
             gain_ += coef_ * (g - gain_);
@@ -40,6 +40,7 @@ public:
     }
 
 private:
+    static constexpr float kMakeupDb = 6.0f;         // fixed +6 dB makeup: the engine's raw level sits 6 dB low, so master_gain 0 dB is +6 dB net and -6 dB is unity
     static constexpr float kKnee = 0.70794578f;      // -3 dBFS
     static constexpr float kCeiling = 0.96605088f;   // -0.3 dBFS
     float coef_ = 0.004f, gain_ = 1.0f, width_ = 1.0f;

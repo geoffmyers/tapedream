@@ -102,9 +102,9 @@ std::vector<double> psd(const std::vector<float>& x, size_t from) {
 
 struct ParamChange { ParamId id; float value; };
 
-std::unique_ptr<Engine> makeEngine(std::initializer_list<ParamChange> changes, int maxBlock = 512) {
+std::unique_ptr<Engine> makeEngine(std::initializer_list<ParamChange> changes, int maxBlock = 512, double sr = 48000.0) {
     auto e = std::make_unique<Engine>();
-    e->prepare(48000.0, maxBlock);
+    e->prepare(sr, maxBlock);
     tdtest::fxOff(*e);
     for (const auto& c : changes) e->setParam(c.id, c.value);
     e->reset();   // smoothers snap to the new values
@@ -116,17 +116,17 @@ Event noteOff(int note) { return Event{0, EventType::NoteOff, 0, static_cast<uin
 
 // Renders `seconds` of audio from the engine in blocks of 256, events given at block starts.
 void renderEngine(Engine& e, double seconds, std::vector<float>& l, std::vector<float>& r,
-                  const std::vector<std::pair<double, Event>>& events = {}) {
-    const size_t total = static_cast<size_t>(seconds * 48000.0);
+                  const std::vector<std::pair<double, Event>>& events = {}, double sr = 48000.0) {
+    const size_t total = static_cast<size_t>(seconds * sr);
     l.assign(total, 0.0f);
     r.assign(total, 0.0f);
     size_t next = 0;
     for (size_t pos = 0; pos < total; pos += 256) {
         const int n = static_cast<int>(std::min<size_t>(256, total - pos));
         std::vector<Event> block;
-        for (; next < events.size() && static_cast<size_t>(events[next].first * 48000.0) < pos + static_cast<size_t>(n); ++next) {
+        for (; next < events.size() && static_cast<size_t>(events[next].first * sr) < pos + static_cast<size_t>(n); ++next) {
             Event ev = events[next].second;
-            ev.offset = std::max(0, static_cast<int>(static_cast<long>(events[next].first * 48000.0) - static_cast<long>(pos)));
+            ev.offset = std::max(0, static_cast<int>(static_cast<long>(events[next].first * sr) - static_cast<long>(pos)));
             block.push_back(ev);
         }
         e.process(l.data() + pos, r.data() + pos, n, block.data(), static_cast<int>(block.size()));
@@ -383,7 +383,7 @@ TEST_CASE("different_variation_differs") {
 
 TEST_CASE("noise_floor_runs_without_notes") {
     auto e = makeEngine({{ParamId::age, 1.0f}, {ParamId::hiss, 1.0f}, {ParamId::hum, 0.0f},
-                         {ParamId::master_gain, 0.0f}});
+                         {ParamId::master_gain, -6.0f}});   // -6 dB setting + 6 dB makeup = unity
     std::vector<float> l, r;
     renderEngine(*e, 3.0, l, r);
     const double db = toDb(0.5 * (rms(l, 48000, l.size()) + rms(r, 48000, r.size())));
@@ -427,15 +427,15 @@ TEST_CASE("output_stage_gain_width_and_transparency") {
     std::vector<float> l(4800), r(4800);
     for (size_t i = 0; i < l.size(); ++i) { l[i] = 0.1f * std::sin(0.05f * static_cast<float>(i)); r[i] = 0.1f * std::sin(0.031f * static_cast<float>(i)); }
     auto l0 = l, r0 = r;
-    for (int k = 0; k < 10; ++k) o.process(l.data(), r.data(), 4800, 0.0f, 1.0f);   // settle
+    for (int k = 0; k < 10; ++k) o.process(l.data(), r.data(), 4800, -6.0f, 1.0f);   // settle (the stage adds +6 dB makeup, so -6 dB is exactly unity)
     l = l0; r = r0;
-    o.process(l.data(), r.data(), 4800, 0.0f, 1.0f);
+    o.process(l.data(), r.data(), 4800, -6.0f, 1.0f);
     for (size_t i = 0; i < l.size(); ++i) { CHECK(l[i] == doctest::Approx(l0[i]).epsilon(1e-5)); CHECK(r[i] == doctest::Approx(r0[i]).epsilon(1e-5)); }
-    // Width 0 collapses to mono; -6 dB halves.
+    // Width 0 collapses to mono; a -12.04 dB setting (-6 dB net of the makeup) halves.
     l = l0; r = r0;
-    for (int k = 0; k < 10; ++k) { auto a = l0, b = r0; o.process(a.data(), b.data(), 4800, -6.0206f, 0.0f); }
+    for (int k = 0; k < 10; ++k) { auto a = l0, b = r0; o.process(a.data(), b.data(), 4800, -12.0412f, 0.0f); }
     l = l0; r = r0;
-    o.process(l.data(), r.data(), 4800, -6.0206f, 0.0f);
+    o.process(l.data(), r.data(), 4800, -12.0412f, 0.0f);
     for (size_t i = 0; i < l.size(); ++i) { CHECK(l[i] == doctest::Approx(r[i]).epsilon(1e-5)); CHECK(l[i] == doctest::Approx(0.25f * (l0[i] + r0[i])).epsilon(1e-3)); }
 }
 
@@ -491,6 +491,7 @@ TEST_CASE("output_limiter_holds_ceiling_on_hot_signal") {
 }
 
 TEST_CASE("block_size_independence_with_tape") {
+  for (double sr : {44100.0, 48000.0, 88200.0, 96000.0}) {
     // Every tape stage and the whole noise floor active, a variation change and an Age move mid-run.
     const std::initializer_list<ParamChange> base = {
         {ParamId::age, 1.0f},          {ParamId::tape_drive, 0.8f},  {ParamId::tape_wow, 1.0f},    {ParamId::tape_flutter, 1.0f},
@@ -502,28 +503,29 @@ TEST_CASE("block_size_independence_with_tape") {
         {1.3, Event{0, EventType::ControlChange, 0, 1, 100, 0.0f}}};
     std::vector<float> refL, refR;
     {
-        auto e = makeEngine(base, 4096);
-        renderEngine(*e, 3.0, refL, refR, events);
+        auto e = makeEngine(base, 4096, sr);
+        renderEngine(*e, 3.0, refL, refR, events, sr);
     }
-    CHECK(rms(refL, 24000, 48000) > 0.001);
+    CHECK(rms(refL, static_cast<size_t>(sr / 2), static_cast<size_t>(sr)) > 0.001);
     for (int bs : {1, 7, 16, 100, 512, 4096}) {
-        auto e = makeEngine(base, 4096);
+        auto e = makeEngine(base, 4096, sr);
         std::vector<float> l(refL.size()), r(refL.size());
         size_t next = 0;
         for (size_t pos = 0; pos < l.size(); pos += static_cast<size_t>(bs)) {
             const int n = static_cast<int>(std::min<size_t>(static_cast<size_t>(bs), l.size() - pos));
             std::vector<Event> block;
-            for (; next < events.size() && static_cast<size_t>(events[next].first * 48000.0) < pos + static_cast<size_t>(n); ++next) {
+            for (; next < events.size() && static_cast<size_t>(events[next].first * sr) < pos + static_cast<size_t>(n); ++next) {
                 Event ev = events[next].second;
-                ev.offset = std::max(0, static_cast<int>(static_cast<long>(events[next].first * 48000.0) - static_cast<long>(pos)));
+                ev.offset = std::max(0, static_cast<int>(static_cast<long>(events[next].first * sr) - static_cast<long>(pos)));
                 block.push_back(ev);
             }
             e->process(l.data() + pos, r.data() + pos, n, block.data(), static_cast<int>(block.size()));
         }
-        INFO("block size " << bs);
+        INFO("rate " << sr << " block size " << bs);
         CHECK(std::memcmp(l.data(), refL.data(), l.size() * sizeof(float)) == 0);
         CHECK(std::memcmp(r.data(), refR.data(), r.size() * sizeof(float)) == 0);
     }
+  }
 }
 
 TEST_CASE("noise_floor_levels_do_not_depend_on_sample_rate") {
@@ -531,7 +533,7 @@ TEST_CASE("noise_floor_levels_do_not_depend_on_sample_rate") {
         INFO("sample rate " << sr);
         NoiseParams np;
         np.hiss = 1.0f;
-        CHECK(noiseRmsDb(np, 1.0f, sr) == doctest::Approx(noiseRmsDb(np)).epsilon(0.0).scale(1.0).epsilon(0.5));
+        CHECK(std::fabs(noiseRmsDb(np, 1.0f, sr) - noiseRmsDb(np)) < 0.5);
         np = NoiseParams{};
         np.hum = 1.0f;
         CHECK(std::fabs(noiseRmsDb(np, 1.0f, sr) - noiseRmsDb(np)) < 0.5);

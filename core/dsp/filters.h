@@ -32,10 +32,6 @@ public:
         Trig t = trig(f, sr, q);
         set(((1 - t.c) * 0.5), 1 - t.c, ((1 - t.c) * 0.5), 1 + t.alpha, -2 * t.c, 1 - t.alpha);
     }
-    void setHighpass(float f, float sr, float q) {
-        Trig t = trig(f, sr, q);
-        set(((1 + t.c) * 0.5), -(1 + t.c), ((1 + t.c) * 0.5), 1 + t.alpha, -2 * t.c, 1 - t.alpha);
-    }
     void setBandpass(float f, float sr, float q) {   // constant 0 dB peak gain
         Trig t = trig(f, sr, q);
         set(t.alpha, 0, -t.alpha, 1 + t.alpha, -2 * t.c, 1 - t.alpha);
@@ -44,14 +40,6 @@ public:
         Trig t = trig(f, sr, q);
         const double A = fastExp2(gainDb * 0.0830482f);          // 10^(dB/40)
         set(1 + t.alpha * A, -2 * t.c, 1 - t.alpha * A, 1 + t.alpha / A, -2 * t.c, 1 - t.alpha / A);
-    }
-    void setLowShelf(float f, float sr, float gainDb, float q = 0.70710678f) {
-        Trig t = trig(f, sr, q);
-        const double A = fastExp2(gainDb * 0.0830482f);
-        const double k = 2.0 * std::sqrt(A) * t.alpha;
-        set(A * ((A + 1) - (A - 1) * t.c + k), 2 * A * ((A - 1) - (A + 1) * t.c),
-            A * ((A + 1) - (A - 1) * t.c - k), (A + 1) + (A - 1) * t.c + k,
-            -2 * ((A - 1) + (A + 1) * t.c), (A + 1) + (A - 1) * t.c - k);
     }
     void setHighShelf(float f, float sr, float gainDb, float q = 0.70710678f) {
         Trig t = trig(f, sr, q);

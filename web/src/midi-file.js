@@ -48,6 +48,16 @@ class Cursor {
  *   absolute time in seconds (tempo map applied), sorted by time (stable across tracks).
  */
 export function parseMidi(bytes) {
+  return parseMidiFile(bytes).events;
+}
+
+/**
+ * Like parseMidi, and also the file's own first tempo, so a phrase can be played at the speed it was written for
+ * (its notes then land on the tempo-synced echo and Pulse grid).
+ * @param {Uint8Array} bytes
+ * @returns {{events: ReturnType<typeof parseMidi>, bpm: number}} `bpm` is 120 when the file has no tempo event.
+ */
+export function parseMidiFile(bytes) {
   const h = new Cursor(bytes, 0, bytes.length);
   if (bytes.length < 14 || bytes[0] !== 0x4d || bytes[1] !== 0x54 || bytes[2] !== 0x68 || bytes[3] !== 0x64)
     throw new Error('midi: not a Standard MIDI File');
@@ -65,9 +75,12 @@ export function parseMidi(bytes) {
   const raw = [];
   const tempos = [];
   for (let t = 0; t < ntracks; t++) {
+    // A chunk that is not "MTrk" is skipped (the SMF spec says readers must), up to the end of the data.
+    while (pos + 8 <= bytes.length && !(bytes[pos] === 0x4d && bytes[pos + 1] === 0x54 && bytes[pos + 2] === 0x72 && bytes[pos + 3] === 0x6b)) {
+      pos += 8 + (bytes[pos + 4] * 16777216 + (bytes[pos + 5] << 16) + (bytes[pos + 6] << 8) + bytes[pos + 7]);
+    }
     const c = new Cursor(bytes, pos, bytes.length);
-    if (pos + 8 > bytes.length || bytes[pos] !== 0x4d || bytes[pos + 1] !== 0x54 || bytes[pos + 2] !== 0x72 || bytes[pos + 3] !== 0x6b)
-      throw new Error('midi: missing track chunk');
+    if (pos + 8 > bytes.length) throw new Error('midi: missing track chunk');
     c.pos = pos + 4;
     const len = c.be32();
     c.end = Math.min(c.pos + len, bytes.length);
@@ -168,5 +181,6 @@ export function parseMidi(bytes) {
     e.seconds = baseSeconds + (((r.tick - baseTick) * usPerBeat) / 1e6) / division;
     out.push(e);
   }
-  return out;
+  const bpm = tempos.length && tempos[0].tick === 0 ? 60e6 / tempos[0].usPerBeat : 120; // a first tempo later than tick 0 leaves the opening at the default 120
+  return { events: out, bpm: Number.isFinite(bpm) && bpm > 0 ? bpm : 120 };
 }

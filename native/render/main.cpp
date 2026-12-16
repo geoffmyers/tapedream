@@ -1,5 +1,6 @@
 // tapedream-render: offline renderer. See --help.
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -21,7 +22,25 @@ namespace {
 void usage() {
     std::fprintf(stderr,
                  "usage: tapedream-render --preset P.json --midi M.mid --out O.wav [--seed N] [--rate 48000]\n"
-                 "                        [--block 128] [--tail 4.0] [--bpm 120] [--set id=value ...] [--fingerprint O.json]\n");
+                 "                        [--block 128] [--tail 4.0] [--bpm 120] [--set id=value ...]   (seed 0..999) [--fingerprint O.json]\n");
+}
+
+// Whole-string number parsing (atoi and atof read "abc" as 0 and "12x" as 12 without a word).
+bool parseNumber(const char* s, long& out) {
+    char* end = nullptr;
+    errno = 0;
+    const long v = std::strtol(s, &end, 10);
+    if (end == s || *end != '\0' || errno != 0) return false;
+    out = v;
+    return true;
+}
+bool parseNumber(const char* s, double& out) {
+    char* end = nullptr;
+    errno = 0;
+    const double v = std::strtod(s, &end);
+    if (end == s || *end != '\0' || errno != 0 || !std::isfinite(v)) return false;
+    out = v;
+    return true;
 }
 
 // Accepts a number, or an enum value name for enum parameters.
@@ -67,11 +86,11 @@ int main(int argc, char** argv) {
         else if (a == "--midi" && (v = next())) midiPath = v;
         else if (a == "--out" && (v = next())) outPath = v;
         else if (a == "--fingerprint" && (v = next())) fpPath = v;
-        else if (a == "--seed" && (v = next())) seed = std::atol(v);
-        else if (a == "--rate" && (v = next())) rate = std::atoi(v);
-        else if (a == "--block" && (v = next())) block = std::atoi(v);
-        else if (a == "--tail" && (v = next())) tail = std::atof(v);
-        else if (a == "--bpm" && (v = next())) bpm = std::atof(v);
+        else if (a == "--seed" && (v = next())) { if (!parseNumber(v, seed) || seed < 0 || seed > 999) { std::fprintf(stderr, "tapedream-render: --seed must be an integer from 0 to 999\n"); return 2; } }
+        else if (a == "--rate" && (v = next())) { long r = 0; if (!parseNumber(v, r)) { std::fprintf(stderr, "tapedream-render: --rate must be an integer\n"); return 2; } rate = static_cast<int>(r); }
+        else if (a == "--block" && (v = next())) { long b = 0; if (!parseNumber(v, b)) { std::fprintf(stderr, "tapedream-render: --block must be an integer\n"); return 2; } block = static_cast<int>(b); }
+        else if (a == "--tail" && (v = next())) { if (!parseNumber(v, tail)) { std::fprintf(stderr, "tapedream-render: --tail must be a number of seconds\n"); return 2; } }
+        else if (a == "--bpm" && (v = next())) { if (!parseNumber(v, bpm)) { std::fprintf(stderr, "tapedream-render: --bpm must be a number\n"); return 2; } }
         else if (a == "--set" && (v = next())) {
             td::ParamId id{};
             float val = 0;
@@ -108,6 +127,9 @@ int main(int argc, char** argv) {
     for (const auto& [id, val] : overrides) engine->setParam(id, val);
     if (seed >= 0) engine->setParam(td::ParamId::variation, static_cast<float>(seed));
     engine->reset();  // smoothers snap to the loaded values
+    // Momentary parameters (Tape Stop, Freeze) are released by reset(), so an override of one is applied after it.
+    for (const auto& [id, val] : overrides)
+        if (td::kParamInfo[static_cast<int>(id)].momentary) engine->setParam(id, val);
 
     // Absolute sample time of every event; the tail runs from the last event (or note) onwards.
     std::vector<long long> times(midi.size());

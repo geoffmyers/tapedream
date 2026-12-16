@@ -1,0 +1,24 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Sliding Gate",
+  "author": "Tapedream",
+  "tags": ["pulse", "rhythmic", "swing", "worn"],
+  "notes": "A shimmering sixteenth-note flutter: the Pulse gate alternates on and off with swing and opens the filter on every step, while a random LFO scatters the notes across the stereo field. Triplet ping-pong echo. A well-worn tape wobbles under it.",
+  "params": {
+    "age": 0.7, "dream": 0.5,
+    "osc1_saw": 1, "osc1_pulse": 0.5, "osc1_pw": 0.35, "osc1_sub": 0.4,
+    "osc2_wave": "pulse", "osc2_level": 1, "osc2_coarse": 7, "osc2_fine": 6,
+    "filter_drive": 0, "cutoff": 3600, "resonance": 0.25, "filter_env": 0.2, "key_track": 0.5,
+    "aenv_attack": 0.05, "aenv_decay": 0.6, "aenv_sustain": 0.95, "aenv_release": 0.8,
+    "lfo2_shape": "sample_hold", "lfo2_rate": 6,
+    "mod1_src": "lfo2", "mod1_dst": "pan", "mod1_amount": 0.3,
+    "pulse_on": true, "pulse_rate": "1/16", "pulse_pattern": 43690, "pulse_depth": 0.9, "pulse_smooth": 0.2, "pulse_swing": 0.3, "pulse_cutoff": 0.5,
+    "chorus_mode": "I", "chorus_mix": 0.2,
+    "echo_type": "pingpong", "echo_sync": "1/8t", "echo_feedback": 0.45, "echo_tone": 0.45, "echo_spread": 0.7, "echo_mix": 0.2,
+    "reverb_size": 0.5, "reverb_decay": 3, "reverb_damping": 0.55, "reverb_mix": 0.12,
+    "tape_drive": 0.75, "tape_bump": 0.5, "tape_hf_loss": 0.5, "tape_wow": 0.65, "tape_flutter": 0.5, "tape_drift": 0.5,
+    "tape_sag": 0, "tape_dropouts": 0, "tape_azimuth": 0.4, "tape_generations": 3, "hiss": 0.4, "hum": 0.12, "crackle": 0.1,
+    "master_gain": 0.0
+  }
+}

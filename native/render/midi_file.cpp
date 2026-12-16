@@ -56,9 +56,14 @@ std::vector<TimedEvent> parseMidi(const std::vector<uint8_t>& bytes) {
     std::vector<RawEvent> raw;
     std::vector<Tempo> tempos;
     for (int t = 0; t < ntracks; ++t) {
+        // A chunk that is not "MTrk" is skipped (the SMF spec says readers must), up to the end of the data.
+        while (pos + 8 <= bytes.size() && !(bytes[pos] == 'M' && bytes[pos + 1] == 'T' && bytes[pos + 2] == 'r' && bytes[pos + 3] == 'k')) {
+            const size_t skip = (static_cast<size_t>(bytes[pos + 4]) << 24) | (static_cast<size_t>(bytes[pos + 5]) << 16) |
+                                (static_cast<size_t>(bytes[pos + 6]) << 8) | static_cast<size_t>(bytes[pos + 7]);
+            pos += 8 + skip;
+        }
         Cursor c{bytes, pos, bytes.size()};
-        if (pos + 8 > bytes.size() || bytes[pos] != 'M' || bytes[pos + 1] != 'T' || bytes[pos + 2] != 'r' || bytes[pos + 3] != 'k')
-            throw std::runtime_error("midi: missing track chunk");
+        if (pos + 8 > bytes.size()) throw std::runtime_error("midi: missing track chunk");
         c.pos = pos + 4;
         const uint32_t len = c.be32();
         c.end = std::min<size_t>(c.pos + len, bytes.size());

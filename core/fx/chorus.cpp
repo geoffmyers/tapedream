@@ -39,11 +39,12 @@ void EnsembleChorus::reset() {
     delayNowMs_ = kCentreMs;
     primed_ = false;
     tRate_ = tDepth_ = tActive_ = tMix_ = tNoise_ = -1.0f;
-    reseed(seed_, 0);
+    reseed(seed_, counter_);
 }
 
 void EnsembleChorus::reseed(std::uint64_t seed, std::uint64_t counter) {
     seed_ = seed;
+    counter_ = counter;
     for (RandomStream& rs : rs_) rs.reseed(seed, counter);
 }
 

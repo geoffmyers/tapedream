@@ -62,7 +62,7 @@ struct Transport {
 struct Meters {
     float peakL = 0.0f, peakR = 0.0f;   // peak of the last process() call
     int activeVoices = 0;
-    float tapeSpeed = 1.0f;             // neutral until the tape stage lands
+    float tapeSpeed = 1.0f;             // the tape's playback speed ratio (1 = neutral)
     float wowNow = 0.0f;
     float dropoutNow = 0.0f;
     float trackingErrorNow = 0.0f;
@@ -76,8 +76,9 @@ public:
 
     Engine();
 
-    // May allocate-free today but is the only place allowed to; callable repeatedly (changes the
-    // sample rate, resets voices and timing, keeps parameter values).
+    // The only place that allocates (not real-time safe); callable repeatedly (changes the sample rate,
+    // resets voices and timing, keeps parameter values). A rate outside 44.1 to 96 kHz (or not a number) is brought
+    // into that range; sampleRate() reports the rate the engine really runs at.
     void prepare(double sampleRate, int maxBlockSize);
     // Clears all signal state (voices, queued events, sample counter, meters, smoothers snap to
     // their targets). Parameter values are settings and are kept. Keeps allocation.
@@ -89,7 +90,20 @@ public:
     // The smoothed value the DSP uses right now (equals getParam once settled).
     float smoothedParam(ParamId id) const { return smoothers_[static_cast<int>(id)].current(); }
 
-    void setTransport(const Transport& t) { transport_ = t; }
+    // The host's transport for the next process() call (position = the first sample of that block).
+    // Randomness is keyed to the song position: at the start of a process() call that follows a
+    // stopped-to-playing edge, or a position jump of more than one grid step while playing (a host
+    // that repeats one position every block is treated as not tracking it), the sample counter is set
+    // to the position (rounded, floored to the 16-sample grid) and every random process is re-keyed
+    // there. If the edge is a stopped-to-playing one and nothing is sounding (no voice, signal below
+    // -110 dBFS, plus the chorus' own hiss, for the last 100 ms) the whole engine is reset to a fresh deck at that position, so a
+    // bounce from a stop is bit-identical whatever played before. Any other re-key (a loop wrap, a
+    // jump while sounding, a Variation change) fades the new random trajectories in over 2 s.
+    // A page that is always "playing" from load never jumps; a Variation change re-keys at the
+    // current counter.
+    // A position that is not a finite number of samples at or after zero (NaN, infinity, negative, beyond 2^52) is
+    // taken as 0 (or the largest exact one), so a broken host cannot push the sample counter into undefined territory.
+    void setTransport(const Transport& t);
     const Transport& transport() const { return transport_; }
 
     // Writes (does not accumulate) numFrames samples. Events must have non-decreasing offsets.
@@ -102,6 +116,12 @@ public:
     // Test only: replaces the tape stages with a pure delay of the same centre length.
     void setTapeBypassForTest(bool b) { tape_.setBypassForTest(b); }
     void setTrackingBypassForTest(bool b) { tracking_.setBypassForTest(b); }
+    // Test only: the next process() call ends with a non-finite sample in its output, as if some stage had blown up
+    // (exercises the last-line guard).
+    // Test only: process() stops setting flush-to-zero and the calling thread's flag is cleared, so a test can see
+    // whether the DSP's own flushing keeps denormals out of the feedback paths (what the WASM build relies on).
+    void disableFlushToZeroForTest();
+    void poisonNextBlockForTest() { poisonNext_ = true; }
     // Diagnostics: buzz bursts started by the tracking stage since reset, and the tape stop's speed ratio.
     long trackingBurstCount() const { return tracking_.burstCount(); }
     float tapeStopSpeed() const { return tapeStop_.speed(); }
@@ -131,6 +151,13 @@ private:
     // `blockPos`: the index of the grid tick's first sample within the current process() block
     // (the transport position is that of the block start).
     void buildVoiceParams(int blockPos);
+    // Detects a transport edge or jump at the start of process() and moves the counter there.
+    void alignToTransport(int numFrames);
+    // Re-keys every random process to the current counter while sound may be passing through (a loop wrap,
+    // a jump, a Variation change): the old random trajectories keep running and the new ones fade in over 2 s.
+    void reseedRandom(std::uint32_t variation);
+    // Clears all audio and random state and keys it at `counter` (see the definition).
+    void resetState(std::uint64_t counter, bool releaseMomentary);
 
     double sampleRate_ = 48000.0;
     int maxBlock_ = 512;
@@ -155,7 +182,7 @@ private:
     NoiseFloor noise_;
     OutputStage output_;
     // Values captured on the grid tick and held for the whole 16-sample cell (block independence).
-    float cellSpeed_ = 1.0f, cellGainDb_ = -6.0f, cellWidth_ = 1.0f;
+    float cellSpeed_ = 1.0f, cellGainDb_ = -6.0f, cellWidth_ = 1.0f, cellQuietThr_ = 3.1623e-6f;
     bool cellNotes_ = false;
     std::uint32_t lastVariation_ = 0;
     VoiceParams voiceParams_;
@@ -169,6 +196,10 @@ private:
     LinearSmoother bendSmoother_;   // pitch-bend value (-1..1), 5 ms
     LinearSmoother pressureSmoother_;   // channel pressure 0..1, 5 ms
     Transport transport_;
+    bool playingPrev_ = false, reseedPending_ = false;
+    bool poisonNext_ = false, ftz_ = true;
+    long quietRun_ = 1L << 30;   // consecutive samples the signal after the tape has stayed below -110 dBFS
+    double posPrev_ = 0.0, expectedPos_ = 0.0;
     Meters meters_;
     LinearSmoother wheelSmoother_;   // mod wheel 0..1, 5 ms
     EffectiveParams eff_{};

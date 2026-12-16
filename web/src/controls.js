@@ -224,6 +224,16 @@ export function createBigButton(p, host, opts = {}) {
     apply(0);
     host.endGesture(p.index);
   };
+  // A click that no pointer or key made (assistive technology activating the button, detail 0) latches it, the next one releases.
+  let keyActivated = false;
+  b.addEventListener('click', (e) => {
+    if (e.detail !== 0 || keyActivated) return;
+    latched = !latched;
+    b.classList.toggle('latched', latched);
+    host.beginGesture(p.index);
+    apply(latched ? 1 : 0);
+    if (!latched) host.endGesture(p.index);
+  });
   b.addEventListener('pointerup', up);
   b.addEventListener('pointercancel', up);
   b.addEventListener('lostpointercapture', up);
@@ -231,13 +241,17 @@ export function createBigButton(p, host, opts = {}) {
   b.addEventListener('keydown', (e) => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
       e.preventDefault();
+      keyActivated = true;
       held = true;
       host.beginGesture(p.index);
       apply(1);
     }
   });
   b.addEventListener('keyup', (e) => {
-    if (e.key === ' ' || e.key === 'Enter') up();
+    if (e.key === ' ' || e.key === 'Enter') {
+      up();
+      setTimeout(() => { keyActivated = false; }, 0); // the click the browser fires after Space's keyup is not a second press
+    }
   });
   apply(host.getParam(p.index));
   return {
@@ -245,6 +259,10 @@ export function createBigButton(p, host, opts = {}) {
     set(v) {
       b.classList.toggle('on', v >= 0.5);
       b.setAttribute('aria-pressed', v >= 0.5 ? 'true' : 'false');
+      if (v < 0.5 && latched) { // a preset or program change released the button in the engine: drop the latch
+        latched = false;
+        b.classList.remove('latched');
+      }
     },
   };
 }

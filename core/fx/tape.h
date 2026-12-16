@@ -32,6 +32,7 @@
 #include "dsp/oversampler.h"
 #include "dsp/poisson.h"
 #include "dsp/rng.h"
+#include "dsp/trajectory.h"
 
 namespace td {
 
@@ -47,7 +48,10 @@ public:
     void prepare(float sampleRate, int maxBlock);   // allocates (10 s delay line per channel)
     void reset();                                   // clears audio state; random state re-derived from the stored seed
     void setParams(const TapeParams& p);            // call on the control grid
-    void reseed(std::uint64_t seed, std::uint64_t counter);   // re-derives all random state; audio untouched
+    // Re-keys every random process to `gridCounter` (song position in grid ticks). The old random
+    // trajectory keeps running and the new one fades in over 2 s (see dsp/trajectory.h); with nothing
+    // processed yet it simply replaces it.
+    void reseed(std::uint64_t seed, std::uint64_t gridCounter);
     void setTransportSpeed(float speed01) { transport_ = speed01; }   // set by the tape stop each grid tick (1 at rest)
     void setBypassForTest(bool b) { bypass_ = b; }   // test only: pure delay at the same centre
     void process(float* l, float* r, int n);
@@ -58,6 +62,34 @@ public:
     float centreDelayMs() const { return centre_ * 1000.0f / sr_; }
 
 private:
+    // Everything the tape draws at random, as one trajectory that is a pure function of (seed, grid position).
+    struct TapeRandom {
+        RandomStream rsWowRate{streams::kTapeWowRate}, rsWowAmp{streams::kTapeWowAmp},
+            rsFl1{streams::kTapeFlutterAmp1}, rsFl2{streams::kTapeFlutterAmp2}, rsDrift{streams::kTapeDrift},
+            rsSagTimer{streams::kTapeSagTimer}, rsSagDepth{streams::kTapeSagDepth},
+            rsDropTimer{streams::kTapeDropoutTimer}, rsDropLen{streams::kTapeDropoutLength},
+            rsAzDelay{streams::kTapeAzimuthDelay}, rsAzTilt{streams::kTapeAzimuthTilt},
+            rsPrint{streams::kTapePrintLevel}, rsPhases{streams::kTapePhases};
+        SmoothRandom srWowRate, srWowAmp, srFl1, srFl2, srDrift, srAzDelay, srAzTilt, srPrint;
+        PoissonTimer sagTimer, dropTimer;
+        bool sagActive = false;            // sag event: pitch dip (300 ms fall, 900 ms recover)
+        float sagT = 0.0f, sagDepth = 0.0f;
+        bool dropActive = false;           // dropout event
+        int dropPos = 0, dropLen = 0;
+        float ph[2][3] = {};               // wow, flutter 1, flutter 2 phases per channel
+        float off[2] = {0.0f, 0.0f};       // read-delay offset per channel (samples): integral of the speed deviation
+        void key(std::uint64_t seed, std::uint64_t gridCounter, float sampleRate);
+    };
+    // What one trajectory produces for one sample; trajectories blend linearly field by field.
+    struct Mod {
+        float off[2] = {0.0f, 0.0f};
+        float wowEpsL = 0.0f, azDelay = 0.0f, azTilt = 0.0f, printLvl = 1.0f, dropEnv = 0.0f;
+    };
+    struct ModCtx {
+        float invSr, sr, epsWow, epsFl, sagP, sagEps, drift, dropRate, leak;
+    };
+    static void tickRandom(TapeRandom& r, const ModCtx& k, Mod& m);
+
     struct Channel {
         DelayLine line;
         Oversampler2x os;
@@ -67,7 +99,6 @@ private:
         OnePoleHP prHp;
         float ring[16] = {};
         int ringPos = 0;
-        float phWow = 0, phFl1 = 0, phFl2 = 0;
         void clear();
     };
 
@@ -80,27 +111,12 @@ private:
     float transport_ = 1.0f, speed_ = 1.0f, wowNow_ = 0.0f, dropoutNow_ = 0.0f;
     float centre_ = 72.0f;          // samples, total latency at zero modulation
     float hFl_ = 0, hWow_ = 0, hDrift_ = 0;   // negative-excursion headroom per source, samples
-    float off_[2] = {0.0f, 0.0f};   // read-delay offset per channel (samples): integral of the speed deviation
     long silentRun_ = 0;            // consecutive input samples below -90 dBFS
     float lastBumpDb_ = -1.0f, lastHfTot_ = -1.0f;
     std::uint64_t seed_ = 0, counter_ = 0;
 
     Channel ch_[2];
-    RandomStream rsWowRate_{streams::kTapeWowRate}, rsWowAmp_{streams::kTapeWowAmp},
-        rsFl1_{streams::kTapeFlutterAmp1}, rsFl2_{streams::kTapeFlutterAmp2}, rsDrift_{streams::kTapeDrift},
-        rsSagTimer_{streams::kTapeSagTimer}, rsSagDepth_{streams::kTapeSagDepth},
-        rsDropTimer_{streams::kTapeDropoutTimer}, rsDropLen_{streams::kTapeDropoutLength},
-        rsAzDelay_{streams::kTapeAzimuthDelay}, rsAzTilt_{streams::kTapeAzimuthTilt},
-        rsPrint_{streams::kTapePrintLevel}, rsPhases_{streams::kTapePhases};
-    SmoothRandom srWowRate_, srWowAmp_, srFl1_, srFl2_, srDrift_, srAzDelay_, srAzTilt_, srPrint_;
-    PoissonTimer sagTimer_, dropTimer_;
-
-    // Sag event: pitch dip (300 ms fall, 900 ms recover).
-    bool sagActive_ = false;
-    float sagT_ = 0.0f, sagDepth_ = 0.0f;
-    // Dropout event.
-    bool dropActive_ = false;
-    int dropPos_ = 0, dropLen_ = 0;
+    Trajectories<TapeRandom> rnd_;
     float prevTotL_ = 0.0f;
     bool metersPrimed_ = false;
 };

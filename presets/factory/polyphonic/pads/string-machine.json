@@ -1,0 +1,28 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "String Machine",
+  "author": "Tapedream",
+  "tags": ["pad", "strings", "pwm", "ensemble"],
+  "notes": "The classic 80s string ensemble: two pulse oscillators whose widths are swept by LFOs at slightly different speeds, each voice with its own phase, thickened by the heavy ensemble chorus. A soft swell in, a lightly worn tape. Play full chords and let the pulse width shimmer.",
+  "params": {
+    "age": 0.2, "dream": 0.65, "variation": 7,
+    "osc1_saw": 0, "osc1_pulse": 1, "osc1_pw": 0.5, "osc1_sub": 0,
+    "osc2_wave": "pulse", "osc2_level": 0.9, "osc2_coarse": 0, "osc2_fine": -8,
+    "poly_mode": "poly", "drift": 0.3, "voice_variance": 0.6,
+    "cutoff": 4500, "resonance": 0.05, "filter_drive": 0, "filter_env": 0.1, "key_track": 0.8,
+    "fenv_attack": 0.3, "fenv_decay": 0.8, "fenv_sustain": 0.8, "fenv_release": 0.6,
+    "aenv_attack": 0.25, "aenv_decay": 0.5, "aenv_sustain": 0.9, "aenv_release": 0.6,
+    "lfo1_shape": "sine", "lfo1_rate": 0.55, "lfo1_mode": "per_voice",
+    "lfo2_shape": "sine", "lfo2_rate": 0.8,
+    "mod1_src": "lfo1", "mod1_dst": "pulse_width", "mod1_amount": 0.85,
+    "mod2_src": "lfo2", "mod2_dst": "pulse_width", "mod2_amount": 0.3,
+    "mod3_src": "keytrack", "mod3_dst": "cutoff", "mod3_amount": 0.1,
+    "chorus_mode": "II", "chorus_mix": 0.7, "chorus_noise": 0.2,
+    "echo_mix": 0,
+    "reverb_size": 0.6, "reverb_decay": 3, "reverb_damping": 0.5, "reverb_mix": 0.2,
+    "tape_drive": 0.3, "tape_bump": 0.4, "tape_hf_loss": 0.4, "tape_wow": 0.3, "tape_flutter": 0.2, "tape_drift": 0.2,
+    "tape_sag": 0, "tape_dropouts": 0, "hiss": 0.25, "hum": 0.05,
+    "master_gain": -9.1
+  }
+}

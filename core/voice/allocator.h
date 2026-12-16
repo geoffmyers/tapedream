@@ -31,6 +31,7 @@ public:
     void setMode(Mode m);
     void setGlide(float seconds) { glide_ = seconds; }
     Mode mode() const { return mode_; }
+    bool sustainHeld() const { return sustain_; }
     // Number of times a voice actually started a note (a diagnostic: a note never starts twice).
     int noteStartCount() const { return starts_; }
 
@@ -48,7 +49,6 @@ public:
     // Pitch (MIDI semitones, with glide, bend, detune) and pan (-1..1) of a voice at its last rendered sample.
     float voicePitchSemitones(int index) const { return slots_[index].voice.lastPitchSemitones(); }
     float voicePan(int index) const { return slots_[index].voice.pan(); }
-    bool voiceIdle(int index) const { return isFree(slots_[index]); }
 
 private:
     enum class State : uint8_t { Free, Held, Sustained, Released };

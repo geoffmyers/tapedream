@@ -7,10 +7,15 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The container runs as root (apt-get); hand everything it created back to the host user on every exit,
-# so the runner's next checkout (git clean) and build-wasm.sh, which run as that user, never hit root-owned files.
+# No __pycache__ (the container is root: a root-owned tools/__pycache__ wedges the shared runner's next checkout).
+export PYTHONDONTWRITEBYTECODE=1
+
+# The container runs as root (apt-get); hand everything it created back to the host user on every exit, so the runner's
+# next checkout (git clean) and build-wasm.sh, which run as that user, never hit root-owned files. The whole workspace
+# (the repository root, two levels up), not a list of directories: anything root made anywhere in it is handed back.
 if [[ -n "${HOST_UID:-}" ]]; then
-    trap 'chown -R "$HOST_UID:${HOST_GID:-$HOST_UID}" build web/node_modules web/dist web/public 2>/dev/null || true' EXIT
+    WORKSPACE_ROOT="$(cd ../.. && pwd)"
+    trap 'find "$WORKSPACE_ROOT" -xdev -user 0 -print0 2>/dev/null | xargs -0 -r chown -h "$HOST_UID:${HOST_GID:-$HOST_UID}" 2>/dev/null || true' EXIT
 fi
 
 export DEBIAN_FRONTEND=noninteractive
@@ -23,7 +28,9 @@ python3 tools/check_no_libm.py core
 
 cmake -S . -B build -G Ninja
 cmake --build build
-ctest --test-dir build --output-on-failure
+# The slow label holds the timing guards (bench, 10 minute run): they flake on the loaded shared runner, so they run
+# locally (ctest -L slow) and in the Mac mini job of tapedream-au.yml, which builds tapedream_tests for them.
+ctest --test-dir build --output-on-failure -LE slow
 
 bash tools/parity.sh
 

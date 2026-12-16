@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Native <-> WASM parity: renders every test-midi/*.mid x (presets/init.json + presets/factory/**/*.json)
+# Native <-> WASM parity: renders every test-midi/*.mid x (presets/init.json + presets/factory/{polyphonic,monophonic}/<category>/*.json)
 # with tapedream-render (block 512) and web/tools/render-wasm.mjs (block 128), then runs
 # tapedream-compare (peak < -80 dBFS, RMS < -100 dBFS). Extra variants cover macro/tape settings and
 # other sample rates. Exits non-zero on any failure. A failure is a real non-determinism bug (libm leak,
@@ -7,8 +7,9 @@
 #
 # Needs web/public/tapedream.wasm (bash web/build-wasm.sh) and a built tapedream-render/-compare
 # (cmake --build build); BUILD_DIR overrides the build directory.
-# Usage: tools/parity.sh [--quick] [--skip-if-no-wasm]
+# Usage: tools/parity.sh [--quick] [--jobs=N] [--skip-if-no-wasm]
 #   --quick            init preset x 48 kHz only, no variants
+#   --jobs=N           render/compare pairs run N at a time (default: half the cores, at most 16); the report order is fixed
 #   --skip-if-no-wasm  exit 77 (CTest "skipped") instead of 1 when the wasm has not been built
 set -uo pipefail
 
@@ -20,9 +21,11 @@ WASM="$PROJECT/web/public/tapedream.wasm"
 NODE_RENDER="$PROJECT/web/tools/render-wasm.mjs"
 QUICK=0
 SKIP_NO_WASM=0
+JOBS=$(( $(nproc 2>/dev/null || echo 2) / 2 ))
 for arg in "$@"; do
     case "$arg" in
         --quick) QUICK=1 ;;
+        --jobs=*) JOBS="${arg#--jobs=}" ;;
         --skip-if-no-wasm) SKIP_NO_WASM=1 ;;
         *) echo "parity: unknown argument '$arg'" >&2; exit 2 ;;
     esac
@@ -40,9 +43,14 @@ for f in "$RENDER" "$COMPARE"; do
     [[ -x "$f" ]] || { echo "parity: $f not built: cmake --build $BUILD" >&2; exit 1; }
 done
 
+[[ "$JOBS" =~ ^[0-9]+$ ]] || { echo "parity: --jobs needs a whole number" >&2; exit 2; }
+(( JOBS < 1 )) && JOBS=1
+(( JOBS > 16 )) && JOBS=16
 mkdir -p "$BUILD"
 WORK="$(mktemp -d "$BUILD/parity.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+RES="$WORK/res"
+mkdir -p "$RES"
 
 PRESETS=("$PROJECT/presets/init.json")
 if [[ -d "$PROJECT/presets/factory" ]]; then
@@ -64,35 +72,69 @@ if [[ $QUICK -eq 0 ]]; then
                "lfo-wow-stereo|48000|--set mod1_src=lfo1 --set mod1_dst=pan --set mod1_amount=0.7 --set lfo1_stereo=120 --set lfo1_shape=smooth_random --set lfo1_rate=3 --set mod2_src=lfo2 --set mod2_dst=wow --set mod2_amount=0.5 --set age=1")
 fi
 
-pass=0
-fail=0
-printf '%-14s %-26s %-22s %12s %12s  %s\n' MIDI PRESET VARIANT PEAK_dBFS RMS_dBFS RESULT
-for preset in "${PRESETS[@]}"; do
-    pname="$(basename "$preset" .json)"
-    for midi in "$PROJECT"/test-midi/*.mid; do
-        mname="$(basename "$midi" .mid)"
+# One render/compare pair: run_case <seq> <midi> <preset> <label> <rate> <extra args>. Everything it needs is exported; it
+# works in its own directory and leaves its result line in $RES/<seq>.out and 0 (ok) or 1 (failed) in $RES/<seq>.rc, so
+# the pairs can run concurrently and be reported in a fixed order afterwards.
+run_case() {
+    local seq="$1" midi preset label rate extra
+    IFS=$'\t' read -r _ midi preset label rate extra < <(sed -n "$((10#$seq + 1))p" "$CASES")
+    local mname pname dir out rc peak rms res
+    mname="$(basename "$midi" .mid)"; pname="$(basename "$preset" .json)"
+    dir="$WORK/c$seq"; mkdir -p "$dir"
+    printf '1' > "$RES/$seq.rc"   # a worker that dies before finishing counts as a failure
+    # shellcheck disable=SC2086
+    if ! "$RENDER" --preset "$preset" --midi "$midi" --out "$dir/native.wav" --seed 0 --rate "$rate" --block 512 $extra 2>"$dir/native.err"; then
+        echo "FAIL $mname/$pname/$label: native render failed: $(cat "$dir/native.err")" > "$RES/$seq.out"; rm -rf "$dir"; return 0
+    fi
+    # shellcheck disable=SC2086
+    if ! node "$NODE_RENDER" --preset "$preset" --midi "$midi" --out "$dir/wasm.wav" --seed 0 --rate "$rate" --block 128 $extra 2>"$dir/wasm.err"; then
+        echo "FAIL $mname/$pname/$label: wasm render failed: $(cat "$dir/wasm.err")" > "$RES/$seq.out"; rm -rf "$dir"; return 0
+    fi
+    out="$("$COMPARE" "$dir/native.wav" "$dir/wasm.wav")"
+    rc=$?
+    peak="$(awk '/peak_diff_dbfs/ {print $2}' <<<"$out")"
+    rms="$(awk '/rms_diff_dbfs/ {print $2}' <<<"$out")"
+    if [[ $rc -eq 0 ]]; then res=ok; printf '0' > "$RES/$seq.rc"; else res="FAIL: $out"; fi
+    printf '%-14s %-26s %-22s %12s %12s  %s\n' "$mname" "$pname" "$label" "${peak:-?}" "${rms:-?}" "$res" > "$RES/$seq.out"
+    rm -rf "$dir"
+}
+export -f run_case
+export RENDER COMPARE NODE_RENDER WORK RES CASES
+
+# The cases in report order: MIDI file, then preset, then variant (one tab-separated line each; the workers get only the
+# number, because BSD xargs refuses long replacement strings).
+CASES="$WORK/cases"
+: > "$CASES"
+seq=0
+for midi in "$PROJECT"/test-midi/*.mid; do
+    for preset in "${PRESETS[@]}"; do
         for v in "${VARIANTS[@]}"; do
             IFS='|' read -r label rate extra <<<"$v"
-            # shellcheck disable=SC2086
-            if ! "$RENDER" --preset "$preset" --midi "$midi" --out "$WORK/native.wav" --seed 0 --rate "$rate" --block 512 $extra 2>"$WORK/native.err"; then
-                echo "FAIL $mname/$pname/$label: native render failed: $(cat "$WORK/native.err")"; fail=$((fail + 1)); continue
-            fi
-            # shellcheck disable=SC2086
-            if ! node "$NODE_RENDER" --preset "$preset" --midi "$midi" --out "$WORK/wasm.wav" --seed 0 --rate "$rate" --block 128 $extra 2>"$WORK/wasm.err"; then
-                echo "FAIL $mname/$pname/$label: wasm render failed: $(cat "$WORK/wasm.err")"; fail=$((fail + 1)); continue
-            fi
-            out="$("$COMPARE" "$WORK/native.wav" "$WORK/wasm.wav")"
-            rc=$?
-            peak="$(awk '/peak_diff_dbfs/ {print $2}' <<<"$out")"
-            rms="$(awk '/rms_diff_dbfs/ {print $2}' <<<"$out")"
-            if [[ $rc -eq 0 ]]; then
-                res=ok; pass=$((pass + 1))
-            else
-                res="FAIL: $out"; fail=$((fail + 1))
-            fi
-            printf '%-14s %-26s %-22s %12s %12s  %s\n' "$mname" "$pname" "$label" "${peak:-?}" "${rms:-?}" "$res"
+            printf '%06d\t%s\t%s\t%s\t%s\t%s\n' "$seq" "$midi" "$preset" "$label" "$rate" "$extra" >> "$CASES"
+            seq=$((seq + 1))
         done
     done
 done
+[[ $seq -gt 0 ]] && seq -f '%06g' 0 $((seq - 1)) | xargs -n1 -P "$JOBS" bash -c 'run_case "$1"' _
+
+pass=0
+fail=0
+printf '%-14s %-26s %-22s %12s %12s  %s\n' MIDI PRESET VARIANT PEAK_dBFS RMS_dBFS RESULT
+for rcf in "$RES"/*.rc; do
+    [[ -e "$rcf" ]] || continue
+    base="${rcf%.rc}"
+    if [[ "$(cat "$rcf")" == "0" ]]; then pass=$((pass + 1)); else fail=$((fail + 1)); fi
+    if [[ -f "$base.out" ]]; then cat "$base.out"; else echo "FAIL case $(basename "$base"): the worker produced no result"; fi
+done
+# A case that never started (xargs stopped early) is a failure too.
+if [[ $((pass + fail)) -ne $seq ]]; then
+    echo "parity: only $((pass + fail)) of $seq cases ran" >&2
+    fail=$((fail + seq - pass - fail))
+fi
 echo "parity: $pass passed, $fail failed"
+# A run that compared nothing (no test-midi files, no presets) must not pass.
+if [[ $pass -eq 0 ]]; then
+    echo "parity: FAILED, nothing was compared (pass count is 0)" >&2
+    exit 1
+fi
 [[ $fail -eq 0 ]]

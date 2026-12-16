@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Tapedream spike</title>
+<style>body{margin:0;padding:24px;background:#2a2118;color:#e8d9b5;font:16px -apple-system,sans-serif}</style></head>
+<body>
+<h3>Tapedream WebView spike</h3>
+<label>cutoff <input id="s" type="range" min="0" max="1" step="0.001"></label> <span id="v"></span>
+<script type="module">
+import * as Juce from "./juce.js";
+const state = Juce.getSliderState("cutoff"), s = document.getElementById("s"), v = document.getElementById("v");
+const show = () => { s.value = state.getNormalisedValue(); v.textContent = state.getScaledValue().toFixed(3); };
+state.valueChangedEvent.addListener(show);
+s.addEventListener("pointerdown", () => state.sliderDragStarted());
+s.addEventListener("pointerup", () => state.sliderDragEnded());
+s.addEventListener("input", () => state.setNormalisedValue(parseFloat(s.value)));
+show();
+</script></body></html>

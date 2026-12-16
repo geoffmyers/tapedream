@@ -193,3 +193,50 @@ TEST_CASE("fingerprint_detects_band_energy_and_roundtrips") {
     CHECK(!d.shapeMismatch);
     CHECK(d.maxDiffDb < 0.01);
 }
+
+TEST_CASE("preset_loader_edge_cases_match_the_js_and_plugin_loaders") {
+    // A format that is not a string only warns; the params still load.
+    PresetLoadResult r = parsePreset(R"({"format": 7, "version": 1, "params": {"age": 0.25}})");
+    CHECK(r.error.empty());
+    CHECK(!r.warnings.empty());
+    CHECK(r.values[static_cast<size_t>(findParam("age"))] == doctest::Approx(0.25f));
+    r = parsePreset(R"({"format": null, "params": {"age": 0.5}})");
+    CHECK(r.error.empty());
+    CHECK(r.values[static_cast<size_t>(findParam("age"))] == doctest::Approx(0.5f));
+    // Names that are properties of a JS object are plain unknown ids here (and in JS since the same fix): ignored, not fatal.
+    r = parsePreset(R"({"format":"tapedream-preset","version":1,"params":{"constructor":1,"__proto__":2,"toString":3,"hasOwnProperty":4,"age":0.75}})");
+    CHECK(r.error.empty());
+    CHECK(r.ignored.size() == 4);
+    CHECK(r.values[static_cast<size_t>(findParam("age"))] == doctest::Approx(0.75f));
+    // An enum accepts its label or its index, a bool a JSON boolean; a momentary parameter never loads.
+    const int wave = findParam("osc2_wave"), sync = findParam("osc2_sync");
+    REQUIRE(kParamInfo[wave].numValues > 1);
+    r = parsePreset(std::string(R"({"params":{"osc2_wave":")") + kParamInfo[wave].values[1] + R"(","osc2_sync":true,"tape_stop":1,"reverb_freeze":true}})");
+    CHECK(r.values[static_cast<size_t>(wave)] == 1.0f);
+    CHECK(r.values[static_cast<size_t>(sync)] == 1.0f);
+    CHECK(r.values[static_cast<size_t>(findParam("tape_stop"))] == kParamInfo[findParam("tape_stop")].def);
+    CHECK(r.values[static_cast<size_t>(findParam("reverb_freeze"))] == kParamInfo[findParam("reverb_freeze")].def);
+}
+
+TEST_CASE("midi_skips_chunks_that_are_not_mtrk") {
+    // An unknown chunk between the header and the track (the SMF spec says readers skip it).
+    const std::vector<uint8_t> trk = {0x00, 0x90, 60, 100, 0x00, 0xFF, 0x2F, 0x00};
+    std::vector<uint8_t> v = {'M', 'T', 'h', 'd'};
+    putBE32(v, 6);
+    putBE16(v, 0);
+    putBE16(v, 1);
+    putBE16(v, 96);
+    v.insert(v.end(), {'X', 'F', 'I', 'H'});
+    putBE32(v, 3);
+    v.insert(v.end(), {1, 2, 3});
+    v.insert(v.end(), {'M', 'T', 'r', 'k'});
+    putBE32(v, static_cast<uint32_t>(trk.size()));
+    v.insert(v.end(), trk.begin(), trk.end());
+    const auto ev = parseMidi(v);
+    REQUIRE(ev.size() == 1);
+    CHECK(ev[0].data1 == 60);
+    // Fewer tracks than the header promises is still an error.
+    std::vector<uint8_t> two = smf(1, 96, {trk});
+    two[11] = 2;   // ntracks = 2
+    CHECK_THROWS(parseMidi(two));
+}

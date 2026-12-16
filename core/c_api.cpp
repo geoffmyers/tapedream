@@ -108,6 +108,7 @@ void td_set_transport(td_engine* e, int playing, double position_samples, double
 
 void td_process(td_engine* e, int frames) {
     frames = clampInt(frames, 0, e->maxBlock);
+    if (frames == 0) return;   // nothing to render: the queued events wait for the next call
     e->engine.process(e->left.data(), e->right.data(), frames, e->queue.data(),
                       static_cast<int>(e->queue.size()));
     e->queue.clear();

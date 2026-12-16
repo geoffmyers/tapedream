@@ -57,9 +57,9 @@ std::unique_ptr<Engine> makeEngine(double sr = 48000.0, int maxBlock = 4096) {
     auto e = std::make_unique<Engine>();
     e->prepare(sr, maxBlock);
     tdtest::fxOff(*e);
-    // These tests check the synth voices: no tape wear (Age 0 leaves only the 1.5 ms latency) and unity output gain.
+    // These tests check the synth voices: no tape wear (Age 0 leaves only the 1.5 ms latency) and a master_gain of 0 dB, which is +6 dB net (the output stage adds a fixed +6 dB makeup).
     e->setParam(ParamId::age, 0.0f);
-    e->setParam(ParamId::master_gain, 0.0f);
+    e->setParam(ParamId::master_gain, 0.0f);   // +6 dB net
     e->reset();
     return e;
 }
@@ -71,7 +71,7 @@ constexpr float kShortRelease = 0.02f;
 void sinePatch(Engine& e) {
     tdtest::fxOff(e);
     e.setParam(ParamId::age, 0.0f);          // no tape wear or noise floor
-    e.setParam(ParamId::master_gain, 0.0f);  // unity output
+    e.setParam(ParamId::master_gain, 0.0f);  // +6 dB net (fixed makeup), not unity
     e.setParam(ParamId::osc1_saw, 0.0f);
     e.setParam(ParamId::osc1_sub, 0.0f);
     e.setParam(ParamId::osc2_wave, 3.0f);
@@ -107,7 +107,8 @@ double measureHz(const std::vector<float>& x, double sr) {
 
 }  // namespace
 
-TEST_CASE("block_size_independence") {
+namespace {
+void blockSizeIndependenceAt(double sr) {
     const Event bend{0, EventType::PitchBend, 0, 0, 0, 0.5f};
     const Event pressure{0, EventType::ChannelPressure, 0, 0, 0, 0.8f};
     const Event modWheel{0, EventType::ControlChange, 0, 1, 90, 0.0f};
@@ -150,7 +151,7 @@ TEST_CASE("block_size_independence") {
     std::vector<float> refL, refR;
     float refGain, refWidth;
     {
-        auto e = makeEngine();
+        auto e = makeEngine(sr);
         render(*e, events, total, 4096, refL, refR, params);
         refGain = e->smoothedParam(ParamId::master_gain);
         refWidth = e->smoothedParam(ParamId::width);
@@ -159,16 +160,22 @@ TEST_CASE("block_size_independence") {
     CHECK(refGain > -18.0f);    // still gliding at the end
     CHECK(refGain < 0.0f);
     for (int bs : {1, 7, 16, 128, 512, 4096}) {
-        auto e = makeEngine();
+        auto e = makeEngine(sr);
         std::vector<float> l, r;
         render(*e, events, total, bs, l, r, params);
-        INFO("block size " << bs);
+        INFO("rate " << sr << " block size " << bs);
         CHECK(std::memcmp(l.data(), refL.data(), l.size() * sizeof(float)) == 0);
         CHECK(std::memcmp(r.data(), refR.data(), r.size() * sizeof(float)) == 0);
         const float g = e->smoothedParam(ParamId::master_gain), w = e->smoothedParam(ParamId::width);
         CHECK(std::memcmp(&g, &refGain, sizeof g) == 0);
         CHECK(std::memcmp(&w, &refWidth, sizeof w) == 0);
     }
+}
+}  // namespace
+
+TEST_CASE("block_size_independence") {
+    // Bit-exact at every supported rate (the grid, the smoothers and every effect run in samples, not seconds).
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0}) blockSizeIndependenceAt(sr);
 }
 
 // At Age 0 the tape machine is a pure delay of 1.5 ms (72 samples at 48 kHz).
@@ -296,7 +303,7 @@ TEST_CASE("reprepare_changes_rate") {
     for (float v : l) REQUIRE(std::isfinite(v));
 }
 
-TEST_CASE("all_notes_off_and_sustain_cc") {
+TEST_CASE("sustain_cc_holds_a_released_note_until_the_pedal_goes_up") {
     auto e = makeEngine();
     e->setParam(ParamId::aenv_release, kShortRelease);
     std::vector<float> l, r;
@@ -374,7 +381,10 @@ TEST_CASE("c_api_queue_overflow_keeps_note_offs_and_pedal") {
     td_note_off(e, 60);                                    // held by the pedal
     for (int i = 0; i < 3000; ++i) td_cc(e, 7, i % 128);   // floods the 1024-event queue
     for (int i = 0; i < 3000; ++i) td_pitch_bend(e, 0.1f);
-    td_cc(e, 64, 0);                                       // pedal up must survive
+    td_process(e, 512);
+    for (int i = 0; i < 10; ++i) td_process(e, 512);
+    CHECK(td_meter(e, 2) == 1.0f);                         // the note sounds: the pedal (which survived the flood) still holds it
+    td_cc(e, 64, 0);                                       // pedal up must survive too
     td_process(e, 512);
     for (int i = 0; i < 10; ++i) td_process(e, 512);       // release finishes within 50 ms
     CHECK(td_meter(e, 2) == 0.0f);
@@ -395,9 +405,12 @@ TEST_CASE("engine_queue_overflow_keeps_note_offs_and_pedal") {
     ev.push_back(Event{0, EventType::ControlChange, 0, 64, 127, 0.0f});
     ev.push_back(noteOff(60));
     for (int i = 0; i < 3000; ++i) ev.push_back(Event{0, EventType::ControlChange, 0, 7, static_cast<uint8_t>(i % 128), 0.0f});
-    ev.push_back(Event{0, EventType::ControlChange, 0, 64, 0, 0.0f});
     std::vector<float> l(512), r(512);
     e->process(l.data(), r.data(), 512, ev.data(), static_cast<int>(ev.size()));
+    for (int i = 0; i < 12; ++i) e->process(l.data(), r.data(), 512, nullptr, 0);
+    CHECK(e->meters().activeVoices == 1);   // the note sounds: the pedal (which survived the flood) still holds it
+    const Event pedalUp{0, EventType::ControlChange, 0, 64, 0, 0.0f};
+    e->process(l.data(), r.data(), 512, &pedalUp, 1);
     for (int i = 0; i < 12; ++i) e->process(l.data(), r.data(), 512, nullptr, 0);
     CHECK(e->meters().activeVoices == 0);
 
@@ -436,10 +449,15 @@ TEST_CASE("c_api_queue_event_places_events_at_exact_offsets") {
             td_process(e, 512);
             out.insert(out.end(), td_left(e), td_left(e) + 512);
         }
-        // Out-of-range input is sanitised: unknown type ignored, negative offset clamps to 0.
-        td_queue_event(e, -5, 99, 0, 60, 100, 0.0f);
+        // Out-of-range input is sanitised: unknown type ignored (a note-on of an unused note would start a voice if it
+        // were not), negative offset clamps to 0 (the note-off is applied, not lost or misplaced).
+        const float voicesBefore = td_meter(e, 2);
+        td_queue_event(e, -5, 99, 0, 80, 100, 0.0f);
         td_queue_event(e, -5, static_cast<int>(EventType::NoteOff), 0, 60, 0, 0.0f);
         td_process(e, 64);
+        CHECK(td_meter(e, 2) == voicesBefore);   // no voice started by the unknown type; the released ones still ring out
+        for (int i = 0; i < 400; ++i) td_process(e, 512);
+        CHECK(td_meter(e, 2) == 1.0f);           // note 60 released and gone; note 67 still held
         td_destroy(e);
         return out;
     };

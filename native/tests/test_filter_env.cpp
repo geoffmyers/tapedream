@@ -233,6 +233,7 @@ TEST_CASE("filter_cutoff_envelope_keytrack_and_variance_apply") {
         return std::sqrt(a / static_cast<double>(to - from));
     };
     auto render = [&](VoiceParams p, int note, int variationVoice) {
+        p.gridNow = static_cast<std::uint64_t>(variationVoice);   // a note's draws are keyed by where it starts, not its slot
         Voice v;
         v.prepare(48000.0, variationVoice);
         v.noteOn(note, 127.0f);
@@ -255,7 +256,7 @@ TEST_CASE("filter_cutoff_envelope_keytrack_and_variance_apply") {
     fe.filterEnv = 1.0f; fe.fenvAttack = 0.001f; fe.fenvDecay = 0.05f; fe.fenvSustain = 0.0f; fe.fenvRelease = 0.1f;
     const auto swept = render(fe, 81, 0);
     CHECK(rms(swept, 480, 2400) > 1.5 * rms(swept, 7200, 9600));
-    // Variance moves the cutoff per voice (voice 1 differs from voice 0 when variance is on).
+    // Variance moves the cutoff per note (the same note started elsewhere differs when variance is on).
     VoiceParams vv = p;
     vv.voiceVariance = 1.0f; vv.variation = 5;
     const auto a = render(vv, 81, 0), b = render(vv, 81, 1);

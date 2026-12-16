@@ -11,6 +11,8 @@
     "prebuild": "npm run presets",
     "build": "vite build",
     "postbuild": "chmod -R a+rX dist",
+    "prebuild:plugin": "npm run presets",
+    "build:plugin": "vite build --mode plugin",
     "preview": "vite preview",
     "test": "node --test",
     "smoke": "node tools/smoke.mjs"

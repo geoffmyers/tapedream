@@ -24,7 +24,8 @@ export function parseMidiMessage(bytes) {
       return { type: 'pressure', channel, value: d1 / 127 };
     case 0xe0: {
       const raw = (d2 << 7) | d1; // 0..16383, centre 8192
-      return { type: 'pitchBend', channel, value: raw === 8192 ? 0 : raw < 8192 ? (raw - 8192) / 8192 : (raw - 8192) / 8191 };
+      // (raw - 8192) / 8192 clamped to 1, exactly as the native renderer, the MIDI file reader and the plug-in scale it
+      return { type: 'pitchBend', channel, value: Math.min(1, (raw - 8192) / 8192) };
     }
     default:
       return null;
@@ -75,9 +76,6 @@ export function createMidiInput({ onMessage, onDevices, requestAccess }) {
     },
     setChannel(ch) {
       channel = Math.max(0, Math.min(16, ch | 0));
-    },
-    get selected() {
-      return selected;
     },
   };
 }

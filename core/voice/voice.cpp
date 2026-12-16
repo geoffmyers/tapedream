@@ -17,12 +17,12 @@ constexpr float kMixGain = 0.2f;   // oscillator mix level into the filter
 float fclamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 }  // namespace
 
-VoiceVariance VoiceVariance::forVoice(std::uint32_t variation, int voice) {
-    const std::uint32_t stream = streams::kVoiceVariance + static_cast<std::uint32_t>(voice);
+VoiceVariance VoiceVariance::forKey(std::uint64_t key) {
+    const std::uint32_t stream = streams::kVoiceVariance;
     VoiceVariance v;
-    v.tuneCents = bipolar(hash64(variation, stream, 0)) * 6.0f;
-    v.cutoffMul = 1.0f + bipolar(hash64(variation, stream, 1)) * 0.08f;
-    v.envTimeMul = 1.0f + bipolar(hash64(variation, stream, 2)) * 0.10f;
+    v.tuneCents = bipolar(hash64(key, stream, 0)) * 6.0f;
+    v.cutoffMul = 1.0f + bipolar(hash64(key, stream, 1)) * 0.08f;
+    v.envTimeMul = 1.0f + bipolar(hash64(key, stream, 2)) * 0.10f;
     return v;
 }
 
@@ -36,8 +36,8 @@ void Voice::prepare(double sampleRate, int index) {
     ladder_.prepare(sampleRate_);
     lfo_[0].prepare(sampleRate_);
     lfo_[1].prepare(sampleRate_);
-    noise_ = NoiseSource(streams::kVoiceNoise + static_cast<std::uint32_t>(index));
-    driftRs_ = RandomStream(streams::kVoiceDrift + static_cast<std::uint32_t>(index));
+    noise_ = NoiseSource(streams::kVoiceNoise);
+    driftRs_ = RandomStream(streams::kVoiceDrift);
     reset();
 }
 
@@ -61,7 +61,6 @@ void Voice::reset() {
     osc1_.reset();
     osc2_.reset();
     noise_.clearState();
-    seeded_ = checkSeed_ = false;
     ctrl_ = 0;
     driftValue_ = 0.0f;
     lfo_[0].reset();
@@ -71,22 +70,27 @@ void Voice::reset() {
     noteRandom_ = 0.0f;
 }
 
-// Streams restart from counter 0 whenever the variation changes (and after reset()); between
-// notes they keep running, so a held-over drift never jumps and the audio stays a pure function
-// of (variation, event history).
-void Voice::seed(std::uint32_t variation) {
-    seeded_ = true;
-    seededVariation_ = variation;
-    varUnit_ = VoiceVariance::forVoice(variation, index_);
-    driftRs_.reseed(variation, 0);
+// Every random draw of a note (variance, drift, noise, LFO random and start phases, note_random) is keyed by
+// (variation, the grid position the note starts at, the note number, its unison rank), never by the voice
+// slot or what the voice did before: a bounce from a song position plays the same notes the same way
+// whatever was ringing, and whichever voice the allocator picked.
+void Voice::startNoteRandom(const VoiceParams& p) {
+    const std::uint64_t rank = unison_ ? static_cast<std::uint64_t>((unisonPos_ + 1.0f) * 100.0f + 0.5f) & 255u : 0u;
+    const std::uint64_t key = hash64(hash64(p.variation, streams::kVoiceNoteKey, p.gridNow), streams::kVoiceNoteKey,
+                                     static_cast<std::uint64_t>(note_) * 256u + rank);
+    varUnit_ = VoiceVariance::forKey(key);
+    driftRs_.reseed(key, 0);
     drift_ = SmoothRandom{};
     drift_.setRate(kDriftRateHz * static_cast<float>(kControlCell), sampleRate_);
-    noise_.reseed(variation, 0);
+    noise_.reseed(key, 0);
     noise_.clearState();
-    lfo_[0].seed(variation, streams::kVoiceLfo1Random + static_cast<std::uint32_t>(index_));
-    lfo_[1].seed(variation, streams::kVoiceLfo2Random + static_cast<std::uint32_t>(index_));
+    lfo_[0].seed(key, streams::kVoiceLfo1Random, 0);
+    lfo_[1].seed(key, streams::kVoiceLfo2Random, 0);
     ctrl_ = 0;
     driftValue_ = 0.0f;
+    lfo_[0].retrigger(uniform01(hash64(key, streams::kVoiceLfoPhase, 0)));
+    lfo_[1].retrigger(uniform01(hash64(key, streams::kVoiceLfoPhase, 1)));
+    noteRandom_ = bipolar(hash64(key, streams::kVoiceNoteRandom, 0));
 }
 
 void Voice::noteOn(int note, float velocity, bool glide) {
@@ -106,7 +110,6 @@ void Voice::noteOn(int note, float velocity, bool glide) {
     fadeGain_ = 1.0f;
     fadeLeft_ = 0;
     stage_ = Stage::Playing;
-    checkSeed_ = true;
     ++noteCount_;
     retrigger_ = true;
 }
@@ -134,16 +137,9 @@ void Voice::noteOff() {
 
 void Voice::render(float* l, float* r, int n, const VoiceParams& p) {
     if (stage_ == Stage::Idle) return;
-    if (!seeded_ || (checkSeed_ && p.variation != seededVariation_)) seed(p.variation);
-    checkSeed_ = false;
     if (retrigger_) {
-        // Per-note draws: LFO start phases (stream 200 + voice) and the note_random source (240 + voice).
         retrigger_ = false;
-        const std::uint32_t phaseStream = streams::kVoiceLfoPhase + static_cast<std::uint32_t>(index_);
-        const std::uint64_t n = static_cast<std::uint64_t>(noteCount_);
-        lfo_[0].retrigger(uniform01(hash64(p.variation, phaseStream, 2 * n)));
-        lfo_[1].retrigger(uniform01(hash64(p.variation, phaseStream, 2 * n + 1)));
-        noteRandom_ = bipolar(hash64(p.variation, streams::kVoiceNoteRandom + static_cast<std::uint32_t>(index_), n));
+        startNoteRandom(p);
     }
 
     const VoiceVariance var = varUnit_.scaled(p.voiceVariance);
@@ -248,8 +244,11 @@ void Voice::render(float* l, float* r, int n, const VoiceParams& p) {
             if (glideOffset_ < 1e-4f && glideOffset_ > -1e-4f) glideOffset_ = 0.0f;
         }
         lastSemis_ = semis;
-        const float f1 = 440.0f * semitonesToRatio(semis - 69.0f);
-        const float f2 = 440.0f * semitonesToRatio(semis + static_cast<float>(p.osc2Coarse) + p.osc2Fine * 0.01f + mo.osc2Pitch - 69.0f);
+        // Pitch and cutoff change only when something moves; the exp2 behind them is a pure function, so an unchanged
+        // argument reuses the last result (the same bits).
+        const float f1 = memoF1_.get(semis - 69.0f, [](float a) { return 440.0f * semitonesToRatio(a); });
+        const float f2 = memoF2_.get(semis + static_cast<float>(p.osc2Coarse) + p.osc2Fine * 0.01f + mo.osc2Pitch - 69.0f,
+                                     [](float a) { return 440.0f * semitonesToRatio(a); });
 
         float pw = p.osc1Pw, fmAmt = p.osc2Fm, ringAmt = p.osc2Ring, noiseAmt = p.noiseLevel, res = p.resonance;
         if (p.modActive) {
@@ -266,14 +265,14 @@ void Voice::render(float* l, float* r, int n, const VoiceParams& p) {
         float wrapFrac = 0.0f;
         const float o1 = osc1_.tick(fm, pw, p.osc1Saw, p.osc1Pulse, p.osc1Sub, &wrapped, &wrapFrac);
         const float o2 = osc2_.tick(f2, p.osc2Wave, p.osc2Sync && wrapped, wrapFrac);
-        const float nz = noise_.tick(p.noiseColor);   // always drawn, so levels never shift the stream
+        const float nz = noise_.tick(p.noiseColor);   // always drawn and filtered, so levels never shift the stream and the pink filter is warm when noise rises
         const float mix = o1 + o2 * p.osc2Level + ringAmt * (o1 * o2) + nz * noiseAmt;
 
-        // Cutoff: filter envelope, key tracking, velocity and aftertouch, all in octaves
-        // around the knob (the mod matrix adds its own term here later), clamped by the ladder.
+        // Cutoff: filter envelope, key tracking, velocity, aftertouch, the mod matrix and Pulse, all in octaves
+        // around the knob, clamped by the ladder.
         const float pulseOct = p.pulseCutoffPrev + (p.pulseCutoff - p.pulseCutoffPrev) * cellT;
         const float octaves = constOctaves + p.cutoffBoostOct + p.filterEnv * 5.0f * fenvNow + pressure * p.aftertouchCutoff * 3.0f + (mo.cutoff + pulseOct);
-        ladder_.set(baseCutoff * fastExp2(octaves), res, p.filterDrive);
+        ladder_.set(baseCutoff * memoOct_.get(octaves, [](float a) { return fastExp2(a); }), res, p.filterDrive);
         const float filtered = ladder_.process(hp_.process(mix * kMixGain));
 
         if (stage_ == Stage::FadeOut) {

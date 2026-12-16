@@ -8,3 +8,4 @@ __pycache__/
 !native/tests/**/*.wav
 web/public/presets/
 web/public/test-midi/
+web/dist-plugin/

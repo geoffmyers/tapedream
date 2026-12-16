@@ -1,0 +1,6 @@
+JUCE webview frontend module (the @juce-framework/webview interop library), vendored unmodified.
+Origin:  https://github.com/juce-framework/JUCE  tag 9.0.6  commit 654bdbc7a9db0dae90849b44abe91f339e9f0768
+Path:    modules/juce_gui_extra/native/typescript/webview-interop/dist/index.js
+SHA-256: 5274087e251a3fe474eebefda1e8343a7fcf2f4b5cd4a74ea63a2447f16ae26f
+Licence: the header at the top of index.js (JUCE 9 licence or AGPLv3); Tapedream is AGPL-3.0.
+Update:  copy the file from the tag in plugin/JUCE_VERSION when that tag moves, and update this note.

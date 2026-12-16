@@ -1,0 +1,30 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Data Bleeps",
+  "author": "Tapedream",
+  "tags": ["pulse", "sample-and-hold", "random", "synced", "ping-pong"],
+  "notes": "Sample-and-hold computer chatter: one S&H LFO jumps the filter cutoff on every sixteenth, another jumps the pitch a little on every eighth, each note gets its own random pulse width, and the pan drifts left and right on the eighth-note S&H (it moves over time; it is not a per-note scatter). A swung sixteenth-note Pulse gate with an uneven pattern chops it all into a synced ping-pong echo. Mono and snappy. Hold a single note and listen to it think.",
+  "params": {
+    "age": 0.25, "dream": 0.6, "variation": 12,
+    "osc1_saw": 0, "osc1_pulse": 1, "osc1_pw": 0.35, "osc1_sub": 0.4,
+    "osc2_wave": "triangle", "osc2_level": 1, "osc2_coarse": 12, "osc2_fine": 3,
+    "poly_mode": "mono", "glide": 0.01, "drift": 0.2,
+    "cutoff": 1900, "resonance": 0.5, "filter_drive": 0.15, "filter_env": 0.2, "key_track": 0.6, "filter_velocity": 0.3,
+    "fenv_attack": 0.002, "fenv_decay": 0.12, "fenv_sustain": 0.2, "fenv_release": 0.15,
+    "aenv_attack": 0.003, "aenv_decay": 0.12, "aenv_sustain": 0.6, "aenv_release": 0.15,
+    "lfo1_shape": "sample_hold", "lfo1_rate": 8, "lfo1_sync": "1/16",
+    "lfo2_shape": "sample_hold", "lfo2_rate": 4, "lfo2_sync": "1/8",
+    "mod1_src": "lfo1", "mod1_dst": "cutoff", "mod1_amount": 0.6,
+    "mod2_src": "lfo2", "mod2_dst": "pitch", "mod2_amount": 0.15,
+    "mod3_src": "note_random", "mod3_dst": "pulse_width", "mod3_amount": 0.4,
+    "mod4_src": "lfo2", "mod4_dst": "pan", "mod4_amount": 0.5,
+    "pulse_on": true, "pulse_rate": "1/16", "pulse_pattern": 46774, "pulse_depth": 0.45, "pulse_smooth": 0.25, "pulse_swing": 0.35, "pulse_cutoff": 0,
+    "chorus_mode": "off", "chorus_mix": 0,
+    "echo_type": "pingpong", "echo_sync": "1/8d", "echo_feedback": 0.55, "echo_tone": 0.55, "echo_spread": 0.8, "echo_mix": 0.35,
+    "reverb_size": 0.4, "reverb_decay": 1.8, "reverb_damping": 0.5, "reverb_mix": 0.15,
+    "tape_drive": 0.4, "tape_bump": 0.3, "tape_hf_loss": 0.35, "tape_wow": 0.25, "tape_flutter": 0.2, "tape_drift": 0.2,
+    "tape_sag": 0, "tape_dropouts": 0, "hiss": 0.25, "hum": 0.05,
+    "master_gain": 5.8
+  }
+}

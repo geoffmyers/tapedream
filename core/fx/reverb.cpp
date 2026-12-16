@@ -16,7 +16,7 @@ constexpr int kApLens48k[AmbientReverb::kDiffusers] = {113, 197, 277, 379};
 constexpr float kSizeMin = 0.5f, kSizeMax = 2.0f;           // size factor at reverb_size 0 and 1
 constexpr float kModDepth48k = 12.0f;                       // line modulation excursion at full reverb_mod, samples at 48 kHz
 constexpr float kModRateMinHz = 0.1f, kModRateMaxHz = 1.2f;
-constexpr float kDampMinHz = 1500.0f, kDampMaxHz = 18000.0f;
+constexpr float kDampMaxHz = 18000.0f;
 constexpr float kMaxPredelayMs = 250.0f;
 constexpr float kFreezeMs = 50.0f;
 constexpr float kSmoothMs = 30.0f;

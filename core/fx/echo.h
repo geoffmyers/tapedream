@@ -14,6 +14,7 @@
 #include "dsp/delay.h"
 #include "dsp/filters.h"
 #include "dsp/rng.h"
+#include "dsp/trajectory.h"
 #include "dsp/smoother.h"
 
 namespace td {
@@ -38,7 +39,7 @@ public:
 
     void prepare(float sampleRate);   // allocates the delay lines (max tap: 2.5 s x 2 x 1.12)
     void reset();                     // clears audio state; the next process() snaps its smoothers
-    void reseed(std::uint64_t seed, std::uint64_t counter);
+    void reseed(std::uint64_t seed, std::uint64_t gridCounter);   // re-keys the random state (grid position)
     void setParams(const EchoParams& p);   // on the control grid
     void process(float* l, float* r, int n, float bpm);
 
@@ -54,15 +55,23 @@ private:
     OnePoleLP lp_[2], grainLp_[2];
     OnePoleHP hp_[2];
     LinearSmoother timeL_, timeR_, fb_, mix_;
-    SmoothRandom wowWalk_, flutterWalk_;
-    RandomStream rsWow_{streams::kEchoWow}, rsFlutter_{streams::kEchoFlutter};
+    // The tape wander (wow and flutter walks) is a random trajectory; a re-key fades a new one in over 2 s.
+    struct Wander {
+        SmoothRandom wowWalk, flutterWalk;
+        RandomStream rsWow{streams::kEchoWow}, rsFlutter{streams::kEchoFlutter};
+        void key(std::uint64_t seed, std::uint64_t gridCounter, float sampleRate);
+        float tick(float wowSamples, float flutterSamples) {
+            return wowSamples * wowWalk.tick(rsWow) + flutterSamples * flutterWalk.tick(rsFlutter);
+        }
+    };
+    Trajectories<Wander> wander_;
     RandomStream rsGrain_[2] = {RandomStream(streams::kEchoGrainL), RandomStream(streams::kEchoGrainR)};
     float tFb_ = -1.0f, tMix_ = -1.0f, tTimeL_ = -1.0f, tTimeR_ = -1.0f;
     float lastTone_ = -1.0f;
     int lastType_ = -1;
     bool primed_ = false;
     float timeNowMs_ = 375.0f;
-    std::uint64_t seed_ = 0;
+    std::uint64_t seed_ = 0, counter_ = 0;
 };
 
 }  // namespace td

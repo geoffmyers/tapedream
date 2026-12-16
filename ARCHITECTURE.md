@@ -4,9 +4,9 @@
 
 `core/` is a dependency-free C++20 library (`tapedream_core`). It never includes JUCE, Emscripten or JSON headers. Hosts wrap it through the C API in `core/include/tapedream/c_api.h`:
 
-- **Browser:** `web/build-wasm.sh` compiles `core/` to a standalone, glue-free `tapedream.wasm` (fixed 64 MiB memory, no growth). An AudioWorklet (`web/src/worklet.js`) instantiates it and calls `td_*` functions; the main thread talks to the worklet through messages.
+- **Browser:** `web/build-wasm.sh` compiles `core/` to a standalone, glue-free `tapedream.wasm` (fixed 64 MiB memory, no growth). An AudioWorklet (`web/src/worklet.js`) instantiates it and calls `td_*` functions; the main thread talks to the worklet through messages. The same sources, built with `vite build --mode plugin` (`web/dist-plugin`), are the plug-in's editor.
 - **Native:** the offline renderer and comparison tool in `native/` link the same library and run the tests.
-- **Audio Unit:** a JUCE host for Logic Pro is planned and not yet in this repository.
+- **Audio Unit:** `plugin/` is a JUCE host (Audio Unit and Standalone, Apple silicon). The processor (`plugin/Source/Processor.cpp`) makes one host parameter per engine parameter through `ParamLayout`, converts the host's MIDI and transport to engine events, and calls `Engine::process`. The editor is the browser app's page in a WebView (`WebBrowserComponent`): `web/src/main.js` picks `web/src/juce-host.js` instead of the browser host when `window.__JUCE__` exists, so the UI code is the same. The project state is the preset JSON (`PresetIO`, the third tolerant loader after the JS and native ones), the programs are the factory presets from the web bundle embedded in the binary.
 
 ## Parameters
 

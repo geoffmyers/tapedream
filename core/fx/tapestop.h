@@ -15,6 +15,7 @@ namespace td {
 
 class TapeStop {
 public:
+    static constexpr int kGrid = 16;   // tick() runs once per engine control step (checked against Engine::kGrid)
     void prepare(float sampleRate);   // allocates the 10 s delay lines
     void reset();
     void setHeld(bool held) { held_ = held; }

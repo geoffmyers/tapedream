@@ -1,0 +1,28 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Sync Sweep",
+  "author": "Tapedream",
+  "tags": ["lead", "sync", "mono", "sweep"],
+  "notes": "A hard-sync lead: the second oscillator is locked to the first and its pitch is swept by a slow LFO and by the filter envelope, so every note bites and tears from the attack and the tone keeps moving. Mono with glide, so play legato. The mod wheel opens the filter. A ping-pong echo and a light chorus behind it, on an almost clean tape.",
+  "params": {
+    "age": 0.2, "dream": 0.35,
+    "osc1_saw": 1, "osc1_pulse": 0, "osc1_sub": 0.25,
+    "osc2_wave": "saw", "osc2_level": 0.9, "osc2_coarse": 12, "osc2_fine": 0, "osc2_sync": true,
+    "poly_mode": "mono", "glide": 0.07, "drift": 0.2,
+    "modwheel_dest": "cutoff", "bend_range": 2,
+    "cutoff": 2000, "resonance": 0.25, "filter_drive": 0.2, "filter_env": 0.35, "key_track": 0.7, "filter_velocity": 0.4,
+    "fenv_attack": 0.005, "fenv_decay": 0.9, "fenv_sustain": 0.5, "fenv_release": 0.4,
+    "aenv_attack": 0.005, "aenv_decay": 0.3, "aenv_sustain": 0.9, "aenv_release": 0.35,
+    "lfo1_shape": "triangle", "lfo1_rate": 0.35,
+    "mod1_src": "lfo1", "mod1_dst": "osc2_pitch", "mod1_amount": 0.9,
+    "mod2_src": "filter_env", "mod2_dst": "osc2_pitch", "mod2_amount": 0.4,
+    "mod3_src": "velocity", "mod3_dst": "cutoff", "mod3_amount": 0.2,
+    "chorus_mode": "I", "chorus_mix": 0.25,
+    "echo_type": "pingpong", "echo_sync": "1/8", "echo_feedback": 0.35, "echo_tone": 0.5, "echo_spread": 0.6, "echo_mix": 0.2,
+    "reverb_size": 0.5, "reverb_decay": 2.2, "reverb_damping": 0.5, "reverb_mix": 0.15,
+    "tape_drive": 0.4, "tape_bump": 0.4, "tape_hf_loss": 0.4, "tape_wow": 0.3, "tape_flutter": 0.2, "tape_drift": 0.2,
+    "tape_sag": 0, "tape_dropouts": 0, "hiss": 0.2, "hum": 0.05,
+    "master_gain": 3.9
+  }
+}

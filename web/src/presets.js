@@ -3,6 +3,12 @@
 // enum parameters also accept their value label ("saw", "pulse", ...).
 import { PARAMS, PARAM_INDEX, clampPlain } from './generated/params.js';
 
+// A parameter's index by id, or undefined. PARAM_INDEX is a plain object, so a bare lookup would also find
+// everything on Object.prototype ("constructor", "toString", "__proto__"): only its own keys are parameters.
+function indexOf(id) {
+  return Object.hasOwn(PARAM_INDEX, id) ? PARAM_INDEX[id] : undefined;
+}
+
 function defaults() {
   return PARAMS.map((p) => p.def);
 }
@@ -31,7 +37,7 @@ export function parsePreset(text) {
   if (typeof j.name === 'string') r.name = j.name;
   if (j.params !== null && typeof j.params === 'object' && !Array.isArray(j.params)) {
     for (const [key, v] of Object.entries(j.params)) {
-      const idx = PARAM_INDEX[key];
+      const idx = indexOf(key);
       if (idx === undefined) {
         r.ignored.push(key);
         continue;
@@ -70,7 +76,7 @@ export function parseSetArg(arg) {
   if (eq < 0) throw new Error(`--set: expected id=value, got '${arg}'`);
   const id = arg.slice(0, eq);
   const v = arg.slice(eq + 1);
-  const idx = PARAM_INDEX[id];
+  const idx = indexOf(id);
   if (idx === undefined) throw new Error(`--set: unknown parameter '${id}'`);
   const p = PARAMS[idx];
   if (p.type === 'enum' && p.values) {

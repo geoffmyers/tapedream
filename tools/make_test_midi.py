@@ -40,6 +40,9 @@ class Track:
     def cc(self, tick, num, val, ch=0):
         self._add(tick, [0xB0 | ch, num, val])
 
+    def pressure(self, tick, val, ch=0):
+        self._add(tick, [0xD0 | ch, val])  # channel pressure (aftertouch)
+
     def bytes(self, end_tick=None):
         ev = sorted(self.events, key=lambda e: (e[0], e[1]))
         body = bytearray()

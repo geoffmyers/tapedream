@@ -1,8 +1,10 @@
 // Four-pole zero-delay-feedback (TPT) low-pass ladder with a tanh in every stage. Resonance 0..1
-// feeds the output back to the input (self-oscillation takes hold at 1); the input is scaled by
+// feeds the output back to the input (self-oscillation takes hold at about 0.95, see kFeedbackMax); the input is scaled by
 // 1 + resonance so the passband does not sag as the resonance rises. Drive 0..1 pushes the
 // stages harder into the tanh (the saturator is normalised, so small signals keep unity gain).
 #pragma once
+#include <limits>
+
 #include "dsp/math.h"
 
 namespace td {
@@ -13,11 +15,15 @@ public:
     // loop gain with level, so a little more lets the oscillation start and settle.
     static constexpr float kFeedbackMax = 4.2f;
 
-    void prepare(float sampleRate) { sr_ = sampleRate; set(1000.0f, 0.0f, 0.0f); reset(); }
+    void prepare(float sampleRate) { sr_ = sampleRate; lastCutoff_ = std::numeric_limits<float>::quiet_NaN(); set(1000.0f, 0.0f, 0.0f); reset(); }
     void reset() { s1_ = s2_ = s3_ = s4_ = 0.0f; }
 
     // Safe to call every sample (it is the per-sample cutoff path).
+    // The coefficients are a pure function of the three arguments, so a call with the same values as the last one (a held
+    // note whose envelopes have settled) returns at once: the same bits, a fraction of the cost.
     void set(float cutoffHz, float resonance01, float drive01) {
+        if (cutoffHz == lastCutoff_ && resonance01 == lastRes_ && drive01 == lastDrive_) return;
+        lastCutoff_ = cutoffHz; lastRes_ = resonance01; lastDrive_ = drive01;
         const float maxHz = 0.45f * sr_;
         if (cutoffHz < 20.0f) cutoffHz = 20.0f;
         if (cutoffHz > maxHz) cutoffHz = maxHz;
@@ -54,6 +60,7 @@ private:
     static float flush(float v) { return (v < 1e-20f && v > -1e-20f) ? 0.0f : v; }
 
     float sr_ = 48000.0f;
+    float lastCutoff_ = std::numeric_limits<float>::quiet_NaN(), lastRes_ = 0.0f, lastDrive_ = 0.0f;
     float G_ = 0.1f, G2_ = 0.01f, G3_ = 0.001f, G4_ = 0.0001f;
     float k_ = 0.0f, inGain_ = 1.0f, dg_ = 1.0f, idg_ = 1.0f;
     float s1_ = 0.0f, s2_ = 0.0f, s3_ = 0.0f, s4_ = 0.0f;
