@@ -1,0 +1,10 @@
+build/
+web/node_modules/
+web/dist/
+web/public/tapedream.wasm
+__pycache__/
+# rendered audio stays out of git, except small fixtures under native/tests/
+*.wav
+!native/tests/**/*.wav
+web/public/presets/
+web/public/test-midi/

@@ -1,0 +1,150 @@
+# GENERATED ONCE from the plan table; now the hand-edited source of truth.
+# Append-only: never reorder or remove an entry (see params/ids.lock). Retire with `deprecated: true`.
+# Edit, then run: python3 tools/codegen.py
+groups:
+  - {"id": "macro", "title": "Macros"}
+  - {"id": "osc1", "title": "Oscillator 1"}
+  - {"id": "osc2", "title": "Oscillator 2"}
+  - {"id": "voice", "title": "Voice"}
+  - {"id": "filter", "title": "Filter"}
+  - {"id": "fenv", "title": "Filter Envelope"}
+  - {"id": "aenv", "title": "Amp Envelope"}
+  - {"id": "lfo1", "title": "LFO 1"}
+  - {"id": "lfo2", "title": "LFO 2"}
+  - {"id": "mod", "title": "Mod Matrix"}
+  - {"id": "pulse", "title": "Pulse"}
+  - {"id": "chorus", "title": "Chorus"}
+  - {"id": "echo", "title": "Echo"}
+  - {"id": "reverb", "title": "Reverb"}
+  - {"id": "tape", "title": "Tape"}
+  - {"id": "tracking", "title": "Tracking"}
+  - {"id": "tapestop", "title": "Tape Stop"}
+  - {"id": "playback", "title": "Playback"}
+  - {"id": "output", "title": "Output"}
+params:
+  - {"id": "age", "name": "Age", "group": "macro", "type": "float", "min": 0, "max": 1, "default": 0.4, "unit": "%"}
+  - {"id": "dream", "name": "Dream", "group": "macro", "type": "float", "min": 0, "max": 1, "default": 0.5, "unit": "%"}
+  - {"id": "variation", "name": "Variation", "group": "macro", "type": "int", "min": 0, "max": 999, "default": 0, "curve": "stepped"}
+  - {"id": "osc1_octave", "name": "Octave", "group": "osc1", "type": "int", "min": -2, "max": 2, "default": 0, "curve": "stepped", "unit": "oct"}
+  - {"id": "osc1_saw", "name": "Saw", "group": "osc1", "type": "float", "min": 0, "max": 1, "default": 1}
+  - {"id": "osc1_pulse", "name": "Pulse", "group": "osc1", "type": "float", "min": 0, "max": 1, "default": 0}
+  - {"id": "osc1_pw", "name": "Pulse Width", "group": "osc1", "type": "float", "min": 0.05, "max": 0.95, "default": 0.5}
+  - {"id": "osc1_sub", "name": "Sub", "group": "osc1", "type": "float", "min": 0, "max": 1, "default": 0.3}
+  - {"id": "osc2_wave", "name": "Wave", "group": "osc2", "type": "enum", "values": ["saw", "pulse", "triangle", "sine"], "default": "saw"}
+  - {"id": "osc2_level", "name": "Level", "group": "osc2", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "osc2_coarse", "name": "Coarse", "group": "osc2", "type": "int", "min": -24, "max": 24, "default": 0, "curve": "stepped", "unit": "st"}
+  - {"id": "osc2_fine", "name": "Fine", "group": "osc2", "type": "float", "min": -50, "max": 50, "default": 7, "unit": "cents"}
+  - {"id": "osc2_sync", "name": "Sync", "group": "osc2", "type": "bool", "default": false}
+  - {"id": "osc2_fm", "name": "FM", "group": "osc2", "type": "float", "min": 0, "max": 1, "default": 0}
+  - {"id": "osc2_ring", "name": "Ring Mod", "group": "osc2", "type": "float", "min": 0, "max": 1, "default": 0}
+  - {"id": "noise_level", "name": "Noise Level", "group": "osc2", "type": "float", "min": 0, "max": 1, "default": 0}
+  - {"id": "noise_color", "name": "Noise Color", "group": "osc2", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "poly_mode", "name": "Mode", "group": "voice", "type": "enum", "values": ["poly", "unison", "mono"], "default": "poly"}
+  - {"id": "unison_detune", "name": "Detune", "group": "voice", "type": "float", "min": 0, "max": 50, "default": 12, "unit": "cents"}
+  - {"id": "unison_spread", "name": "Spread", "group": "voice", "type": "float", "min": 0, "max": 1, "default": 0.6}
+  - {"id": "glide", "name": "Glide", "group": "voice", "type": "float", "min": 0.001, "max": 2, "default": 0.001, "curve": "exp", "unit": "s"}
+  - {"id": "drift", "name": "Drift", "group": "voice", "type": "float", "min": 0, "max": 1, "default": 0.3, "dream": "scale"}
+  - {"id": "voice_variance", "name": "Variance", "group": "voice", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "bend_range", "name": "Bend Range", "group": "voice", "type": "int", "min": 0, "max": 12, "default": 2, "curve": "stepped", "unit": "st"}
+  - {"id": "modwheel_dest", "name": "Wheel Dest", "group": "voice", "type": "enum", "values": ["wow", "vibrato", "cutoff", "tremolo", "dream"], "default": "wow"}
+  - {"id": "aftertouch_cutoff", "name": "Aftertouch", "group": "voice", "type": "float", "min": 0, "max": 1, "default": 0.3}
+  - {"id": "hpf", "name": "High-Pass", "group": "filter", "type": "float", "min": 20, "max": 1000, "default": 20, "curve": "exp", "unit": "Hz"}
+  - {"id": "cutoff", "name": "Cutoff", "group": "filter", "type": "float", "min": 20, "max": 20000, "default": 2500, "curve": "exp", "unit": "Hz"}
+  - {"id": "resonance", "name": "Resonance", "group": "filter", "type": "float", "min": 0, "max": 1, "default": 0.2}
+  - {"id": "filter_drive", "name": "Drive", "group": "filter", "type": "float", "min": 0, "max": 1, "default": 0.2}
+  - {"id": "filter_env", "name": "Env Amount", "group": "filter", "type": "float", "min": -1, "max": 1, "default": 0.3}
+  - {"id": "key_track", "name": "Key Track", "group": "filter", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "filter_velocity", "name": "Velocity", "group": "filter", "type": "float", "min": 0, "max": 1, "default": 0.3}
+  - {"id": "fenv_attack", "name": "Attack", "group": "fenv", "type": "float", "min": 0.001, "max": 10, "default": 0.01, "curve": "exp", "unit": "s"}
+  - {"id": "fenv_decay", "name": "Decay", "group": "fenv", "type": "float", "min": 0.001, "max": 10, "default": 0.6, "curve": "exp", "unit": "s"}
+  - {"id": "fenv_release", "name": "Release", "group": "fenv", "type": "float", "min": 0.001, "max": 10, "default": 0.8, "curve": "exp", "unit": "s"}
+  - {"id": "fenv_sustain", "name": "Sustain", "group": "fenv", "type": "float", "min": 0, "max": 1, "default": 0.4}
+  - {"id": "aenv_attack", "name": "Attack", "group": "aenv", "type": "float", "min": 0.001, "max": 10, "default": 0.02, "curve": "exp", "unit": "s"}
+  - {"id": "aenv_decay", "name": "Decay", "group": "aenv", "type": "float", "min": 0.001, "max": 10, "default": 0.5, "curve": "exp", "unit": "s"}
+  - {"id": "aenv_release", "name": "Release", "group": "aenv", "type": "float", "min": 0.001, "max": 10, "default": 1.2, "curve": "exp", "unit": "s"}
+  - {"id": "aenv_sustain", "name": "Sustain", "group": "aenv", "type": "float", "min": 0, "max": 1, "default": 0.8}
+  - {"id": "amp_velocity", "name": "Velocity", "group": "aenv", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "lfo1_shape", "name": "Shape", "group": "lfo1", "type": "enum", "values": ["triangle", "sine", "square", "saw_up", "saw_down", "sample_hold", "smooth_random"], "default": "triangle"}
+  - {"id": "lfo1_rate", "name": "Rate", "group": "lfo1", "type": "float", "min": 0.01, "max": 30, "default": 0.5, "curve": "exp", "unit": "Hz"}
+  - {"id": "lfo1_sync", "name": "Sync", "group": "lfo1", "type": "enum", "values": ["off", "4/1", "2/1", "1/1", "1/2", "1/2d", "1/2t", "1/4", "1/4d", "1/4t", "1/8", "1/8d", "1/8t", "1/16", "1/16d", "1/16t", "1/32"], "default": "off"}
+  - {"id": "lfo1_delay", "name": "Delay", "group": "lfo1", "type": "float", "min": 0, "max": 10, "default": 0, "unit": "s"}
+  - {"id": "lfo1_mode", "name": "Mode", "group": "lfo1", "type": "enum", "values": ["global", "per_voice"], "default": "global"}
+  - {"id": "lfo1_stereo", "name": "Stereo", "group": "lfo1", "type": "float", "min": 0, "max": 180, "default": 0, "unit": "deg"}
+  - {"id": "lfo2_shape", "name": "Shape", "group": "lfo2", "type": "enum", "values": ["triangle", "sine", "square", "saw_up", "saw_down", "sample_hold", "smooth_random"], "default": "triangle"}
+  - {"id": "lfo2_rate", "name": "Rate", "group": "lfo2", "type": "float", "min": 0.01, "max": 30, "default": 0.12, "curve": "exp", "unit": "Hz"}
+  - {"id": "lfo2_sync", "name": "Sync", "group": "lfo2", "type": "enum", "values": ["off", "4/1", "2/1", "1/1", "1/2", "1/2d", "1/2t", "1/4", "1/4d", "1/4t", "1/8", "1/8d", "1/8t", "1/16", "1/16d", "1/16t", "1/32"], "default": "off"}
+  - {"id": "lfo2_delay", "name": "Delay", "group": "lfo2", "type": "float", "min": 0, "max": 10, "default": 0, "unit": "s"}
+  - {"id": "lfo2_mode", "name": "Mode", "group": "lfo2", "type": "enum", "values": ["global", "per_voice"], "default": "global"}
+  - {"id": "lfo2_stereo", "name": "Stereo", "group": "lfo2", "type": "float", "min": 0, "max": 180, "default": 0, "unit": "deg"}
+  - {"id": "mod1_src", "name": "Source 1", "group": "mod", "type": "enum", "values": ["none", "lfo1", "lfo2", "filter_env", "amp_env", "velocity", "modwheel", "aftertouch", "keytrack", "note_random"], "default": "none"}
+  - {"id": "mod1_dst", "name": "Destination 1", "group": "mod", "type": "enum", "values": ["none", "pitch", "osc2_pitch", "pulse_width", "cutoff", "resonance", "amp", "pan", "fm", "ring", "noise", "wow"], "default": "none"}
+  - {"id": "mod1_amount", "name": "Amount 1", "group": "mod", "type": "float", "min": -1, "max": 1, "default": 0}
+  - {"id": "mod2_src", "name": "Source 2", "group": "mod", "type": "enum", "values": ["none", "lfo1", "lfo2", "filter_env", "amp_env", "velocity", "modwheel", "aftertouch", "keytrack", "note_random"], "default": "none"}
+  - {"id": "mod2_dst", "name": "Destination 2", "group": "mod", "type": "enum", "values": ["none", "pitch", "osc2_pitch", "pulse_width", "cutoff", "resonance", "amp", "pan", "fm", "ring", "noise", "wow"], "default": "none"}
+  - {"id": "mod2_amount", "name": "Amount 2", "group": "mod", "type": "float", "min": -1, "max": 1, "default": 0}
+  - {"id": "mod3_src", "name": "Source 3", "group": "mod", "type": "enum", "values": ["none", "lfo1", "lfo2", "filter_env", "amp_env", "velocity", "modwheel", "aftertouch", "keytrack", "note_random"], "default": "none"}
+  - {"id": "mod3_dst", "name": "Destination 3", "group": "mod", "type": "enum", "values": ["none", "pitch", "osc2_pitch", "pulse_width", "cutoff", "resonance", "amp", "pan", "fm", "ring", "noise", "wow"], "default": "none"}
+  - {"id": "mod3_amount", "name": "Amount 3", "group": "mod", "type": "float", "min": -1, "max": 1, "default": 0}
+  - {"id": "mod4_src", "name": "Source 4", "group": "mod", "type": "enum", "values": ["none", "lfo1", "lfo2", "filter_env", "amp_env", "velocity", "modwheel", "aftertouch", "keytrack", "note_random"], "default": "none"}
+  - {"id": "mod4_dst", "name": "Destination 4", "group": "mod", "type": "enum", "values": ["none", "pitch", "osc2_pitch", "pulse_width", "cutoff", "resonance", "amp", "pan", "fm", "ring", "noise", "wow"], "default": "none"}
+  - {"id": "mod4_amount", "name": "Amount 4", "group": "mod", "type": "float", "min": -1, "max": 1, "default": 0}
+  - {"id": "mod5_src", "name": "Source 5", "group": "mod", "type": "enum", "values": ["none", "lfo1", "lfo2", "filter_env", "amp_env", "velocity", "modwheel", "aftertouch", "keytrack", "note_random"], "default": "none"}
+  - {"id": "mod5_dst", "name": "Destination 5", "group": "mod", "type": "enum", "values": ["none", "pitch", "osc2_pitch", "pulse_width", "cutoff", "resonance", "amp", "pan", "fm", "ring", "noise", "wow"], "default": "none"}
+  - {"id": "mod5_amount", "name": "Amount 5", "group": "mod", "type": "float", "min": -1, "max": 1, "default": 0}
+  - {"id": "mod6_src", "name": "Source 6", "group": "mod", "type": "enum", "values": ["none", "lfo1", "lfo2", "filter_env", "amp_env", "velocity", "modwheel", "aftertouch", "keytrack", "note_random"], "default": "none"}
+  - {"id": "mod6_dst", "name": "Destination 6", "group": "mod", "type": "enum", "values": ["none", "pitch", "osc2_pitch", "pulse_width", "cutoff", "resonance", "amp", "pan", "fm", "ring", "noise", "wow"], "default": "none"}
+  - {"id": "mod6_amount", "name": "Amount 6", "group": "mod", "type": "float", "min": -1, "max": 1, "default": 0}
+  - {"id": "pulse_on", "name": "On", "group": "pulse", "type": "bool", "default": false}
+  - {"id": "pulse_rate", "name": "Rate", "group": "pulse", "type": "enum", "values": ["4/1", "2/1", "1/1", "1/2", "1/2d", "1/2t", "1/4", "1/4d", "1/4t", "1/8", "1/8d", "1/8t", "1/16", "1/16d", "1/16t", "1/32"], "default": "1/8"}
+  - {"id": "pulse_pattern", "name": "Pattern", "group": "pulse", "type": "int", "min": 0, "max": 65535, "default": 65535, "curve": "stepped"}
+  - {"id": "pulse_depth", "name": "Depth", "group": "pulse", "type": "float", "min": 0, "max": 1, "default": 0.8}
+  - {"id": "pulse_smooth", "name": "Smooth", "group": "pulse", "type": "float", "min": 0, "max": 1, "default": 0.4}
+  - {"id": "pulse_swing", "name": "Swing", "group": "pulse", "type": "float", "min": 0, "max": 0.75, "default": 0}
+  - {"id": "pulse_cutoff", "name": "Cutoff", "group": "pulse", "type": "float", "min": 0, "max": 1, "default": 0}
+  - {"id": "chorus_mode", "name": "Mode", "group": "chorus", "type": "enum", "values": ["off", "I", "II", "I+II"], "default": "I"}
+  - {"id": "chorus_mix", "name": "Mix", "group": "chorus", "type": "float", "min": 0, "max": 1, "default": 0.5, "dream": "mix"}
+  - {"id": "chorus_noise", "name": "Noise", "group": "chorus", "type": "float", "min": 0, "max": 1, "default": 0.3}
+  - {"id": "echo_type", "name": "Type", "group": "echo", "type": "enum", "values": ["tape", "analog", "pingpong"], "default": "tape"}
+  - {"id": "echo_time", "name": "Time", "group": "echo", "type": "float", "min": 10, "max": 2000, "default": 375, "curve": "exp", "unit": "ms"}
+  - {"id": "echo_sync", "name": "Sync", "group": "echo", "type": "enum", "values": ["off", "4/1", "2/1", "1/1", "1/2", "1/2d", "1/2t", "1/4", "1/4d", "1/4t", "1/8", "1/8d", "1/8t", "1/16", "1/16d", "1/16t", "1/32"], "default": "off"}
+  - {"id": "echo_heads", "name": "Heads", "group": "echo", "type": "int", "min": 1, "max": 3, "default": 1, "curve": "stepped"}
+  - {"id": "echo_feedback", "name": "Feedback", "group": "echo", "type": "float", "min": 0, "max": 1.1, "default": 0.4, "dream": "feedback"}
+  - {"id": "echo_tone", "name": "Tone", "group": "echo", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "echo_spread", "name": "Spread", "group": "echo", "type": "float", "min": 0, "max": 1, "default": 0.2}
+  - {"id": "echo_wow", "name": "Wow", "group": "echo", "type": "float", "min": 0, "max": 1, "default": 0.3}
+  - {"id": "echo_mix", "name": "Mix", "group": "echo", "type": "float", "min": 0, "max": 1, "default": 0.2, "dream": "mix"}
+  - {"id": "reverb_size", "name": "Size", "group": "reverb", "type": "float", "min": 0, "max": 1, "default": 0.6, "dream": "scale"}
+  - {"id": "reverb_decay", "name": "Decay", "group": "reverb", "type": "float", "min": 0.2, "max": 60, "default": 4, "curve": "exp", "unit": "s", "dream": "decay"}
+  - {"id": "reverb_damping", "name": "Damping", "group": "reverb", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "reverb_mod", "name": "Modulation", "group": "reverb", "type": "float", "min": 0, "max": 1, "default": 0.5}
+  - {"id": "reverb_diffusion", "name": "Diffusion", "group": "reverb", "type": "float", "min": 0, "max": 1, "default": 0.7}
+  - {"id": "reverb_predelay", "name": "Pre-Delay", "group": "reverb", "type": "float", "min": 0, "max": 250, "default": 20, "unit": "ms"}
+  - {"id": "reverb_shimmer", "name": "Shimmer", "group": "reverb", "type": "float", "min": 0, "max": 1, "default": 0, "dream": "scale"}
+  - {"id": "reverb_freeze", "name": "Freeze", "group": "reverb", "type": "bool", "default": false, "momentary": true}
+  - {"id": "reverb_mix", "name": "Mix", "group": "reverb", "type": "float", "min": 0, "max": 1, "default": 0.3, "dream": "mix"}
+  - {"id": "tape_drive", "name": "Drive", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.4, "age": true}
+  - {"id": "tape_bump", "name": "Head Bump", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.5, "age": true}
+  - {"id": "tape_hf_loss", "name": "HF Loss", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.5, "age": true}
+  - {"id": "tape_wow", "name": "Wow", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.4, "age": true}
+  - {"id": "tape_flutter", "name": "Flutter", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.3, "age": true}
+  - {"id": "tape_drift", "name": "Drift", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.3, "age": true}
+  - {"id": "tape_sag", "name": "Sag", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0, "age": true}
+  - {"id": "tape_dropouts", "name": "Dropouts", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0, "age": true}
+  - {"id": "tape_dropout_depth", "name": "Dropout Depth", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.6}
+  - {"id": "tape_azimuth", "name": "Azimuth", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.3, "age": true}
+  - {"id": "tape_print", "name": "Print-Through", "group": "tape", "type": "float", "min": 0, "max": 1, "default": 0.1, "age": true}
+  - {"id": "tape_generations", "name": "Generations", "group": "tape", "type": "int", "min": 1, "max": 6, "default": 2, "curve": "stepped", "age": true}
+  - {"id": "tracking", "name": "Tracking", "group": "tracking", "type": "float", "min": -1, "max": 1, "default": 0}
+  - {"id": "tracking_drift", "name": "Drift", "group": "tracking", "type": "float", "min": 0, "max": 1, "default": 0, "age": true}
+  - {"id": "tape_stop", "name": "Tape Stop", "group": "tapestop", "type": "bool", "default": false, "momentary": true}
+  - {"id": "tape_stop_time", "name": "Stop Time", "group": "tapestop", "type": "float", "min": 0.1, "max": 5, "default": 1.2, "curve": "exp", "unit": "s"}
+  - {"id": "tape_start_time", "name": "Start Time", "group": "tapestop", "type": "float", "min": 0.1, "max": 5, "default": 0.6, "curve": "exp", "unit": "s"}
+  - {"id": "hiss", "name": "Hiss", "group": "playback", "type": "float", "min": 0, "max": 1, "default": 0.4, "age": true}
+  - {"id": "hum", "name": "Hum", "group": "playback", "type": "float", "min": 0, "max": 1, "default": 0.1, "age": true}
+  - {"id": "crackle", "name": "Crackle", "group": "playback", "type": "float", "min": 0, "max": 1, "default": 0, "age": true}
+  - {"id": "rumble", "name": "Rumble", "group": "playback", "type": "float", "min": 0, "max": 1, "default": 0, "age": true}
+  - {"id": "hum_freq", "name": "Hum Freq", "group": "playback", "type": "enum", "values": ["50", "60"], "default": "60"}
+  - {"id": "crackle_size", "name": "Crackle Size", "group": "playback", "type": "float", "min": 0, "max": 1, "default": 0.4}
+  - {"id": "noise_gate", "name": "Gate Noise Floor", "group": "playback", "type": "bool", "default": false}
+  - {"id": "master_gain", "name": "Output", "group": "output", "type": "float", "min": -24, "max": 6, "default": -6, "unit": "dB"}
+  - {"id": "width", "name": "Width", "group": "output", "type": "float", "min": 0, "max": 2, "default": 1}

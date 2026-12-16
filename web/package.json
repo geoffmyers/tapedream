@@ -1,0 +1,21 @@
+{
+  "name": "tapedream-web",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Tapedream browser app and WASM tooling (ES modules)",
+  "scripts": {
+    "presets": "node tools/preset-index.mjs",
+    "predev": "npm run presets",
+    "dev": "vite",
+    "prebuild": "npm run presets",
+    "build": "vite build",
+    "postbuild": "chmod -R a+rX dist",
+    "preview": "vite preview",
+    "test": "node --test",
+    "smoke": "node tools/smoke.mjs"
+  },
+  "devDependencies": {
+    "vite": "8.4.0"
+  }
+}

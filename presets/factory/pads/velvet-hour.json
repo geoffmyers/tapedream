@@ -1,0 +1,26 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Velvet Hour",
+  "author": "Tapedream",
+  "tags": ["pad", "dark", "worn", "dreamy"],
+  "notes": "A dark, heavily worn unison pad: dull top end, wobbling pitch, hiss and a little crackle, like a tape played a thousand times. Triangle and saw under a closed filter, analog echo and a big damped reverb.",
+  "params": {
+    "age": 0.85, "dream": 0.55,
+    "osc1_saw": 0.7, "osc1_pulse": 0, "osc1_sub": 0.35,
+    "osc2_wave": "triangle", "osc2_level": 0.6, "osc2_fine": -8,
+    "poly_mode": "unison", "unison_detune": 20, "unison_spread": 0.8, "drift": 0.5,
+    "cutoff": 1200, "resonance": 0.1, "filter_env": 0.15, "key_track": 0.3,
+    "fenv_attack": 1.5, "fenv_decay": 2.0, "fenv_sustain": 0.6, "fenv_release": 2.5,
+    "aenv_attack": 1.1, "aenv_decay": 1.0, "aenv_sustain": 0.9, "aenv_release": 2.8,
+    "lfo1_shape": "smooth_random", "lfo1_rate": 0.3,
+    "mod1_src": "lfo1", "mod1_dst": "cutoff", "mod1_amount": 0.15,
+    "chorus_mode": "II", "chorus_mix": 0.5, "chorus_noise": 0.4,
+    "echo_type": "analog", "echo_time": 620, "echo_feedback": 0.4, "echo_tone": 0.3, "echo_wow": 0.5, "echo_mix": 0.2,
+    "reverb_size": 0.8, "reverb_decay": 8, "reverb_damping": 0.7, "reverb_mod": 0.5, "reverb_mix": 0.35,
+    "tape_drive": 0.5, "tape_bump": 0.6, "tape_hf_loss": 0.8, "tape_wow": 0.7, "tape_flutter": 0.5, "tape_drift": 0.6,
+    "tape_sag": 0, "tape_dropouts": 0, "tape_azimuth": 0.6, "tape_print": 0.5, "tape_generations": 4,
+    "hiss": 0.5, "hum": 0.2, "crackle": 0.3, "rumble": 0.2,
+    "master_gain": 6.0
+  }
+}

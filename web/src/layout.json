@@ -1,0 +1,85 @@
+{
+  "hero": { "macros": ["age", "dream"], "variation": "variation" },
+  "performance": {
+    "title": "Performance",
+    "items": [
+      { "id": "tracking", "kind": "dial", "label": "Tracking" },
+      { "id": "reverb_freeze", "kind": "bigbutton", "label": "Freeze" },
+      { "id": "tape_stop", "kind": "bigbutton", "label": "Tape Stop" }
+    ]
+  },
+  "panels": [
+    {
+      "id": "osc1", "title": "Oscillator 1",
+      "items": ["osc1_octave", "osc1_saw", "osc1_pulse", "osc1_pw", "osc1_sub"]
+    },
+    {
+      "id": "osc2", "title": "Oscillator 2 and noise",
+      "items": ["osc2_wave", "osc2_level", "osc2_coarse", "osc2_fine", "osc2_sync", "osc2_fm", "osc2_ring", "noise_level", "noise_color"]
+    },
+    {
+      "id": "voice", "title": "Voice",
+      "items": ["poly_mode", "unison_detune", "unison_spread", "glide", "drift", "voice_variance", "bend_range", "modwheel_dest", "aftertouch_cutoff"]
+    },
+    {
+      "id": "filter", "title": "Filter",
+      "items": ["hpf", "cutoff", "resonance", "filter_drive", "filter_env", "key_track", "filter_velocity"]
+    },
+    {
+      "id": "fenv", "title": "Filter envelope",
+      "items": ["fenv_attack", "fenv_decay", "fenv_sustain", "fenv_release"]
+    },
+    {
+      "id": "aenv", "title": "Amp envelope",
+      "items": ["aenv_attack", "aenv_decay", "aenv_sustain", "aenv_release", "amp_velocity"]
+    },
+    {
+      "id": "lfos", "title": "LFOs and mod matrix", "wide": true,
+      "items": [
+        "lfo1_shape", "lfo1_rate", "lfo1_sync", "lfo1_delay", "lfo1_mode", "lfo1_stereo",
+        "lfo2_shape", "lfo2_rate", "lfo2_sync", "lfo2_delay", "lfo2_mode", "lfo2_stereo",
+        "mod1_src", "mod1_dst", "mod1_amount", "mod2_src", "mod2_dst", "mod2_amount",
+        "mod3_src", "mod3_dst", "mod3_amount", "mod4_src", "mod4_dst", "mod4_amount",
+        "mod5_src", "mod5_dst", "mod5_amount", "mod6_src", "mod6_dst", "mod6_amount"
+      ]
+    },
+    {
+      "id": "pulse", "title": "Pulse",
+      "items": [
+        "pulse_on", "pulse_rate", { "id": "pulse_pattern", "kind": "pattern16" }, "pulse_depth", "pulse_smooth", "pulse_swing", "pulse_cutoff"
+      ]
+    },
+    {
+      "id": "ensemble", "title": "Ensemble",
+      "items": ["chorus_mode", "chorus_mix", "chorus_noise"]
+    },
+    {
+      "id": "echo", "title": "Echo",
+      "items": ["echo_type", "echo_time", "echo_sync", "echo_heads", "echo_feedback", "echo_tone", "echo_spread", "echo_wow", "echo_mix"]
+    },
+    {
+      "id": "reverb", "title": "Reverb",
+      "items": ["reverb_size", "reverb_decay", "reverb_damping", "reverb_mod", "reverb_diffusion", "reverb_predelay", "reverb_shimmer", "reverb_mix"]
+    },
+    {
+      "id": "tape", "title": "Tape",
+      "items": ["tape_drive", "tape_bump", "tape_hf_loss", "tape_wow", "tape_flutter", "tape_drift", "tape_sag", "tape_dropouts", "tape_dropout_depth", "tape_azimuth", "tape_print", "tape_generations"]
+    },
+    {
+      "id": "tracking", "title": "Tracking",
+      "items": ["tracking_drift"]
+    },
+    {
+      "id": "tapestop", "title": "Tape stop",
+      "items": ["tape_stop_time", "tape_start_time"]
+    },
+    {
+      "id": "playback", "title": "Playback noise",
+      "items": ["hiss", "hum", "hum_freq", "crackle", "crackle_size", "rumble", "noise_gate"]
+    },
+    {
+      "id": "output", "title": "Output",
+      "items": ["master_gain", "width"]
+    }
+  ]
+}

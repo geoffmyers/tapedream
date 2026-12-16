@@ -1,0 +1,37 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_no_libm as c  # noqa: E402
+
+
+class LibmLintTests(unittest.TestCase):
+    def flagged(self, src):
+        return [m for _, m in c.scan_text(src)]
+
+    def test_flags_banned_calls(self):
+        for src in ["float a = std::sin(x);", "y = expf(x);", "z = pow (a, b);", "t = ::tanh(x);",
+                    "q = std::log10f(v);", "r = atan2(y, x);", "s = std::exp2(1.f);"]:
+            self.assertTrue(self.flagged(src), src)
+
+    def test_allows_exact_functions(self):
+        for src in ["std::frexp(x, &e);", "std::ldexp(m, e);", "std::floor(x);", "std::sqrt(x);",
+                    "std::fabs(x);", "fmin(a, b);", "fastExp2(x);", "fastSin2Pi(p);", "my_exp(x);"]:
+            self.assertFalse(self.flagged(src), src)
+
+    def test_ignores_comments_and_strings(self):
+        self.assertFalse(self.flagged("// std::sin(x) is banned\nint a;"))
+        self.assertFalse(self.flagged("/* tanh(x)\n exp(y) */ int a;"))
+        self.assertFalse(self.flagged('const char* s = "pow(a)";'))
+
+    def test_line_numbers_survive_comments(self):
+        self.assertEqual(c.scan_text("/* a\nb */\nx = cos(1);")[0][0], 3)
+
+    def test_core_tree_is_clean(self):
+        core = Path(__file__).resolve().parent.parent / "core"
+        self.assertEqual(c.scan_tree(core), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

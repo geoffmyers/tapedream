@@ -1,0 +1,27 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Frozen Lake",
+  "author": "Tapedream",
+  "tags": ["ambient", "shimmer", "wash", "worn"],
+  "notes": "An endless shimmering wash: very slow attack and release, unison voices, an octave-up shimmer in a huge reverb and a long tape echo that repeats into the haze. A heavily worn tape drifts and warbles beneath it. Hold a chord and let it freeze over.",
+  "params": {
+    "age": 0.8, "dream": 0.65,
+    "osc1_saw": 1, "osc1_pulse": 0, "osc1_sub": 0.2,
+    "osc2_wave": "sine", "osc2_level": 0.9, "osc2_coarse": 12, "osc2_fine": 5,
+    "noise_level": 0.04, "noise_color": 0.3,
+    "poly_mode": "unison", "unison_detune": 18, "unison_spread": 0.9, "drift": 0.5,
+    "cutoff": 2000, "resonance": 0.1, "filter_env": 0.15, "key_track": 0.4,
+    "fenv_attack": 2.5, "fenv_decay": 3, "fenv_sustain": 0.7, "fenv_release": 4,
+    "aenv_attack": 2.5, "aenv_decay": 2, "aenv_sustain": 0.9, "aenv_release": 5,
+    "lfo1_shape": "smooth_random", "lfo1_rate": 0.2,
+    "mod1_src": "lfo1", "mod1_dst": "cutoff", "mod1_amount": 0.2,
+    "chorus_mode": "I+II", "chorus_mix": 0.6, "chorus_noise": 0.3,
+    "echo_type": "tape", "echo_time": 700, "echo_heads": 3, "echo_feedback": 0.5, "echo_tone": 0.35, "echo_wow": 0.5, "echo_mix": 0.25,
+    "reverb_size": 0.9, "reverb_decay": 18, "reverb_damping": 0.4, "reverb_mod": 0.6, "reverb_diffusion": 0.8, "reverb_predelay": 40, "reverb_shimmer": 0.5, "reverb_mix": 0.55,
+    "tape_drive": 0.45, "tape_bump": 0.5, "tape_hf_loss": 0.7, "tape_wow": 0.6, "tape_flutter": 0.4, "tape_drift": 0.55,
+    "tape_sag": 0, "tape_dropouts": 0, "tape_print": 0.4, "tape_generations": 3,
+    "hiss": 0.45, "hum": 0.12, "rumble": 0.1,
+    "master_gain": 6.0
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "format": "tapedream-preset",
+  "version": 1,
+  "name": "Heartbeat Pad",
+  "author": "Tapedream",
+  "tags": ["pad", "pulse", "rhythmic", "synced"],
+  "notes": "A pad chopped into a steady, tempo-synced heartbeat by the Pulse gate (eighth notes with rests), while a slow LFO breathes the filter. A dotted-eighth tape echo fills the gaps. Half worn.",
+  "params": {
+    "age": 0.45, "dream": 0.5,
+    "osc1_saw": 0.8, "osc1_pulse": 0.2, "osc1_pw": 0.4, "osc1_sub": 0.25,
+    "osc2_wave": "saw", "osc2_level": 0.55, "osc2_fine": 8,
+    "cutoff": 2000, "resonance": 0.2, "filter_env": 0.2, "key_track": 0.4,
+    "fenv_attack": 0.8, "fenv_decay": 1.0, "fenv_sustain": 0.6, "fenv_release": 1.5,
+    "aenv_attack": 0.3, "aenv_decay": 0.8, "aenv_sustain": 0.9, "aenv_release": 1.2,
+    "lfo1_shape": "sine", "lfo1_rate": 0.25,
+    "mod1_src": "lfo1", "mod1_dst": "cutoff", "mod1_amount": 0.3,
+    "pulse_on": true, "pulse_rate": "1/8", "pulse_pattern": 46811, "pulse_depth": 0.85, "pulse_smooth": 0.5, "pulse_swing": 0, "pulse_cutoff": 0.2,
+    "chorus_mode": "I+II", "chorus_mix": 0.45,
+    "echo_type": "tape", "echo_sync": "1/8d", "echo_heads": 2, "echo_feedback": 0.4, "echo_tone": 0.4, "echo_mix": 0.3,
+    "reverb_size": 0.65, "reverb_decay": 4, "reverb_damping": 0.5, "reverb_mix": 0.3,
+    "tape_drive": 0.4, "tape_hf_loss": 0.45, "tape_wow": 0.4, "tape_flutter": 0.3, "tape_drift": 0.3,
+    "tape_sag": 0, "tape_dropouts": 0, "hiss": 0.25, "hum": 0.08,
+    "master_gain": 6.0
+  }
+}
