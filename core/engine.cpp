@@ -93,6 +93,7 @@ void Engine::reset() {
     bendSmoother_.snap(0.0f);
     for (int i = 0; i < kNumParams; ++i) {
         const ParamInfo& p = kParamInfo[i];
+        if (p.momentary) target_[i] = p.def;   // a reset never starts with a held Tape Stop or Freeze
         const bool smooth = p.type == ParamType::Float && p.smoothingMs > 0.0f;
         smoothers_[i].setTime(smooth ? p.smoothingMs : 0.0f, static_cast<float>(sampleRate_));
         smoothers_[i].snap(target_[i]);

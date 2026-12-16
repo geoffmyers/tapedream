@@ -30,9 +30,18 @@ PresetLoadResult parsePreset(const std::string& jsonText) {
             for (const auto& [key, v] : j["params"].items()) {
                 const int idx = findParam(key);
                 if (idx < 0) { r.ignored.push_back(key); continue; }
+                if (kParamInfo[idx].momentary) continue;   // momentary buttons never load held
                 double d;
                 if (v.is_number()) d = v.get<double>();
                 else if (v.is_boolean()) d = v.get<bool>() ? 1.0 : 0.0;
+                else if (v.is_string() && kParamInfo[idx].type == ParamType::Enum) {   // enum label, as the JS loader accepts
+                    const std::string label = v.get<std::string>();
+                    int found = -1;
+                    for (int k = 0; k < kParamInfo[idx].numValues; ++k)
+                        if (label == kParamInfo[idx].values[k]) { found = k; break; }
+                    if (found < 0) { r.ignored.push_back(key); continue; }
+                    d = found;
+                }
                 else { r.ignored.push_back(key); continue; }
                 r.values[static_cast<size_t>(idx)] = clampPlain(static_cast<ParamId>(idx), static_cast<float>(d));
             }

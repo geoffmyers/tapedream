@@ -36,6 +36,7 @@ export function parsePreset(text) {
         r.ignored.push(key);
         continue;
       }
+      if (PARAMS[idx].momentary) continue; // momentary buttons (Tape Stop, Freeze) never load held
       const d = presetValueToNumber(PARAMS[idx], v);
       if (d === null) {
         r.ignored.push(key);
@@ -82,7 +83,7 @@ export function parseSetArg(arg) {
 }
 
 /**
- * Writes a preset file's text (the format of presets/*.json): every parameter by id, plain values.
+ * Writes a preset file's text (the format of presets/*.json): every parameter by id except the momentary buttons, plain values.
  * Floats are rounded to 7 significant digits (they are 32-bit in the engine, so nothing is lost).
  * @param {string} name
  * @param {ArrayLike<number>} values indexed by parameter index
@@ -91,6 +92,7 @@ export function parseSetArg(arg) {
 export function serializePreset(name, values, meta = {}) {
   const params = {};
   for (const p of PARAMS) {
+    if (p.momentary) continue; // never saved: a held button must not travel in a preset
     const v = Number(values[p.index]);
     params[p.id] = Number.isFinite(v) ? Number.parseFloat(clampPlain(p.index, v).toPrecision(7)) : p.def;
   }

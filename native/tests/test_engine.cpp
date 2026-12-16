@@ -334,7 +334,10 @@ TEST_CASE("c_api_roundtrip") {
         CHECK(td_get_param(e, i) == kParamInfo[i].min);
         td_set_param(e, i, kParamInfo[i].max);
     }
-    td_set_param(e, static_cast<int>(ParamId::tape_stop), 0.0f);   // the momentary button is released (held, it would stop the tape)
+    // Every parameter was loaded at max, momentary buttons included; a reset (as after a preset load) releases them.
+    td_reset(e);
+    for (int i = 0; i < td_num_params(); ++i)
+        if (kParamInfo[i].momentary) CHECK(td_get_param(e, i) == kParamInfo[i].def);
     td_set_param(e, static_cast<int>(ParamId::aenv_attack), 0.001f);   // max attack (10 s) would keep the first second quiet
     td_set_transport(e, 1, 0.0, 120.0);
     td_note_on(e, 69, 100);
@@ -446,4 +449,17 @@ TEST_CASE("c_api_queue_event_places_events_at_exact_offsets") {
     CHECK(peak > 0.05f);
     CHECK(std::memcmp(api.data(), ref.data(), api.size() * sizeof(float)) == 0);
     CHECK(std::memcmp(api.data(), other.data(), api.size() * sizeof(float)) != 0);   // the offset is honoured
+}
+
+TEST_CASE("reset_releases_momentary_params") {
+    Engine e;
+    e.prepare(48000.0, 512);
+    e.setParam(ParamId::tape_stop, 1.0f);
+    e.setParam(ParamId::reverb_freeze, 1.0f);
+    e.reset();
+    std::vector<float> l(512), r(512);
+    const Event on{0, EventType::NoteOn, 0, 60, 100, 0.0f};
+    e.process(l.data(), r.data(), 512, &on, 1);
+    for (int b = 0; b < 200; ++b) e.process(l.data(), r.data(), 512, nullptr, 0);
+    CHECK(e.tapeStopSpeed() == 1.0f);
 }

@@ -21,7 +21,7 @@ void TapeStop::prepare(float sampleRate) {
 
 void TapeStop::reset() {
     for (DelayLine& d : line_) d.clear();
-    held_ = false;
+    held_ = latched_ = false;
     active_ = crossfading_ = false;
     speed_ = prevSpeed_ = 1.0f;
     delay_ = 0.0f;
@@ -32,9 +32,14 @@ void TapeStop::reset() {
 void TapeStop::tick() {
     prevSpeed_ = speed_;
     cellPos_ = 0;
-    if (crossfading_) return;   // a press waits for the 40 ms crossfade onto the live signal
+    if (crossfading_) {   // a press waits for the 40 ms crossfade onto the live signal, and is remembered
+        if (held_) latched_ = true;
+        return;
+    }
+    const bool held = held_ || latched_;
+    latched_ = false;
     const float dt = static_cast<float>(kGrid) / sr_;
-    if (held_) {
+    if (held) {
         active_ = true;
         if (speed_ > 0.0f) {
             float tau = 1.0f - powf_(speed_, 0.625f);   // inverse of speed = (1 - tau)^1.6

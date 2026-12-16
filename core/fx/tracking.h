@@ -1,7 +1,7 @@
 // VHS-style tracking errors, after the tape machine. Mis-tracking m = clamp(|tracking + drift
 // wander|, 0, 1), where the wander is a 0.07 Hz smooth random scaled by the (Age-scaled) drift and
-// 0.6. Below m = 0.03 nothing happens and the stage is a bit-exact pass-through with no latency.
-// Above it the signal crossfades (30 ms) onto a path through a fixed 2 ms delay that carries:
+// 0.6. Below m = 0.03 (hysteresis: once engaged it stays until m < 0.02) nothing happens and the stage is a bit-exact pass-through with no latency.
+// Above it the signal crossfades (150 ms) onto a path through a fixed 2 ms delay that carries:
 //   - head-switching events at 29.97 Hz, each firing with probability m^2: a 0.5..3 ms time jump
 //     (read position moved by up to +-1.5 ms x m, crossfaded over 0.3 ms, moved back when the event
 //     ends) and a burst of bright buzz (2..6 kHz noise through a 60 Hz comb) at -50 + 30 m dBFS;
@@ -42,6 +42,7 @@ private:
 
     float sr_ = 48000.0f;
     bool bypass_ = false;
+    bool engagedState_ = false;
     float m_ = 0.0f, tracking_ = 0.0f, drift_ = 0.0f;
     float fluttRate_ = 20.0f, errorNow_ = 0.0f;
 

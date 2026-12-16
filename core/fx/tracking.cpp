@@ -8,6 +8,8 @@ namespace td {
 
 namespace {
 constexpr float kEngageThreshold = 0.03f;
+constexpr float kDisengageThreshold = 0.02f;
+constexpr float kEngageSeconds = 0.150f;
 constexpr float kHeadHz = 29.97f;
 float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 }  // namespace
@@ -58,6 +60,7 @@ void TrackingErrors::reset() {
     srFlutRate_.setRate(0.5f, sr_ / 16.0f);
     reseed(seed_, counter_);
     m_ = 0.0f;
+    engagedState_ = false;
     errorNow_ = 0.0f;
 }
 
@@ -80,6 +83,8 @@ void TrackingErrors::setParams(float tracking, float drift) {
     float m = tracking + wander;
     if (m < 0.0f) m = -m;
     m_ = clampf(m, 0.0f, 1.0f);
+    if (m_ >= kEngageThreshold) engagedState_ = true;
+    else if (m_ < kDisengageThreshold) engagedState_ = false;
     fluttRate_ = 20.0f + 5.0f * srFlutRate_.tick(rsFlutRate_);
 }
 
@@ -116,8 +121,8 @@ void TrackingErrors::startLockLoss() {
 
 void TrackingErrors::process(float* l, float* r, int n) {
     float* io[2] = {l, r};
-    const bool want = !bypass_ && m_ >= kEngageThreshold;
-    const float engageStep = 1.0f / (0.030f * sr_);
+    const bool want = !bypass_ && engagedState_;
+    const float engageStep = 1.0f / (kEngageSeconds * sr_);
     const float fadeStep = 1.0f / (0.0003f * sr_);
     const float onsetStep = 1.0f / (0.005f * sr_), recoverStep = 1.0f / (0.030f * sr_);
     const float lockRate = 0.3f * m_ / sr_;

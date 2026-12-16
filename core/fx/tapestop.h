@@ -5,8 +5,8 @@
 //   starting:  speed = (t/T)^0.7,     T = tape_start_time
 // The read delay is the integral of (1 - speed): the tape falls behind the live signal while it
 // slows. When the speed is back at 1 the read position crossfades (40 ms) onto the live signal, so
-// there is no latency afterwards. At rest the stage is a bit-exact pass-through. A new press during
-// the 40 ms crossfade waits for it to finish. The speed advances on the 16-sample grid (tick) and is
+// there is no latency afterwards. At rest the stage is a bit-exact pass-through. A press during
+// the 40 ms crossfade is latched and takes effect when it finishes. The speed advances on the 16-sample grid (tick) and is
 // interpolated linearly across each cell.
 #pragma once
 #include "dsp/delay.h"
@@ -27,7 +27,7 @@ public:
 
 private:
     float sr_ = 48000.0f;
-    bool held_ = false, active_ = false, crossfading_ = false;
+    bool held_ = false, latched_ = false, active_ = false, crossfading_ = false;
     float stopTime_ = 1.2f, startTime_ = 0.6f;
     float speed_ = 1.0f, prevSpeed_ = 1.0f;
     float delay_ = 0.0f, maxDelay_ = 0.0f, xf_ = 0.0f;

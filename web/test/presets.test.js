@@ -27,7 +27,7 @@ test('serializePreset round-trips through parsePreset, enum values as numbers, s
   assert.equal(j.name, 'My Pad');
   assert.equal(j.author, 'me');
   assert.deepEqual(j.tags, ['pad']);
-  assert.deepEqual(Object.keys(j.params), PARAMS.map((p) => p.id));
+  assert.deepEqual(Object.keys(j.params), PARAMS.filter((p) => !p.momentary).map((p) => p.id));
   assert.equal(j.params.poly_mode, 1);
   const back = parsePreset(text);
   assert.equal(back.error, '');
@@ -57,4 +57,16 @@ test('preset memory survives a throwing localStorage', () => {
   const good = createPresetMemory({ getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) });
   good.set('lastPreset', 'init.json');
   assert.equal(good.get('lastPreset'), 'init.json');
+});
+
+test('momentary parameters are never loaded held and never saved', () => {
+  const momentary = PARAMS.filter((p) => p.momentary);
+  assert.ok(momentary.length >= 2);
+  const held = JSON.stringify({ format: 'tapedream-preset', version: 1, name: 'x', params: Object.fromEntries(momentary.map((p) => [p.id, 1])) });
+  const r = parsePreset(held);
+  for (const p of momentary) assert.equal(r.values[p.index], p.def, `${p.id} loads at its default`);
+  const values = PARAMS.map((p) => (p.momentary ? 1 : p.def));
+  const saved = JSON.parse(serializePreset('x', values));
+  for (const p of momentary) assert.ok(!(p.id in saved.params), `${p.id} is not saved`);
+  assert.equal(Object.keys(saved.params).length, PARAMS.length - momentary.length);
 });
