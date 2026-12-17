@@ -15,7 +15,7 @@ const pluginPrune = (outDir) => ({
 });
 
 // The plugin page is loaded from the plug-in's own resource provider: nothing else may run or load in it. (The browser
-// build gets its policy from web/public/_headers and the nginx config instead, where it can also forbid framing.)
+// build gets its policy from web/public/_headers instead (the Cloudflare Worker), where it can also forbid framing.)
 // OFF by default for 0.1.0: WebKit's matching of 'self' for the WebView's custom resource scheme is not verified in
 // Logic yet, and a mismatch would leave the editor blank. The page is static and bundled and its navigation is locked
 // (Editor.cpp), so this is defence in depth only. Turn it on with TAPEDREAM_PLUGIN_CSP=1 once a Logic check passes.

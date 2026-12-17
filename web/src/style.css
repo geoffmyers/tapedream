@@ -68,6 +68,9 @@ button, select, input { font: inherit; color: inherit; }
   display: grid; grid-template-columns: auto 1fr; gap: 10px 22px; align-items: center;
   max-width: 1360px; margin: 0 auto; padding: 14px 20px 8px;
 }
+.brandrow { display: flex; align-items: center; gap: 12px; }
+.homelink { display: inline-flex; color: var(--cream-dim); }
+.homelink:hover { color: var(--amber); }
 .brand { font: italic 400 2rem/1 var(--serif); margin: 0; letter-spacing: -0.01em; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 #presetbar { grid-column: 2; }
@@ -224,6 +227,7 @@ select:hover, .num:hover, .name-input:hover { border-color: var(--amber-deep); }
 /* ---------- footer, toast ---------- */
 .foot { max-width: 1360px; margin: 0 auto; padding: 8px 20px 22px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; color: var(--cream-dim); font-size: 0.85rem; }
 .foot a { display: inline-flex; align-items: center; gap: 8px; color: var(--cream); text-decoration: none; border-bottom: 1px solid var(--line); }
+.foot .built-by a { border-bottom: 1px solid var(--line); }
 .foot a:hover { color: var(--amber); border-color: var(--amber); }
 .toast {
   position: fixed; left: 50%; bottom: 150px; transform: translate(-50%, 12px); z-index: 60; max-width: min(90vw, 36rem); padding: 0.55rem 1rem;

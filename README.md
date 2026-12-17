@@ -26,6 +26,8 @@
 
 ## Description
 
+**Play it now: [tapedream.geoffmyers.com](https://tapedream.geoffmyers.com)** (a current desktop browser; click the page to start the audio).
+
 Tapedream is a polyphonic synthesizer with a warm 80s analog voice, played through a worn-out tape. Two macros do most of the work: **Age** (how worn the tape is) and **Dream** (how washed-out the sound gets), over a chorus, tape echo, reverb and tape-damage chain. One dependency-free C++20 engine renders identical audio in the browser (WebAssembly in an AudioWorklet), in the offline test renderer and in a Logic Pro Audio Unit.
 
 ## Screenshots

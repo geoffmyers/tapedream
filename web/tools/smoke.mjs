@@ -121,6 +121,7 @@ async function run() {
     check(await waitFor('document.querySelectorAll("#preset option").length >= 1'), 'factory preset list loaded');
     check(await evalJs('document.querySelectorAll(".panel.pending").length === 0'), 'no panel is pending: every section is live');
     check(await evalJs('!!document.querySelector("a[href=\\"https://github.com/geoffmyers/tapedream\\"]") && document.body.textContent.includes("View source on GitHub")'), 'GitHub footer link');
+    check(await evalJs('document.querySelectorAll("a[href=\\"https://www.geoffmyers.com\\"]").length >= 2'), 'home icon and Built by link to geoffmyers.com');
 
     // Click to start (a real mouse click is a user gesture).
     const b = await evalJs('(() => { const r = document.querySelector("#start").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()');

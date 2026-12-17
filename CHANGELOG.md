@@ -2,6 +2,11 @@
 
 Release notes are written by hand from this file. Newest first.
 
+## Unreleased
+
+- **Live in the browser.** The browser app is now hosted at https://tapedream.geoffmyers.com, so it plays with nothing to install. It is deployed from the repository on every change to the engine or the web app.
+- **Links.** A home icon in the header and a "Built by Geoff Myers" line in the footer link to www.geoffmyers.com.
+
 ## 0.1.0
 
 First release: a warm 80s analog polyphonic synthesizer, played through a worn-out tape.

@@ -1,0 +1,16 @@
+# Assets-only Cloudflare Worker for https://tapedream.geoffmyers.com (the built web/dist, with its _headers).
+# Deployed by .github/workflows/deploy-tapedream.yml, which builds the WASM and web/dist first.
+name = "tapedream"
+account_id = "7e793f1777bb69fba01518e6c38c7ec0"
+compatibility_date = "2025-01-10"
+
+routes = [
+  { pattern = "tapedream.geoffmyers.com", custom_domain = true }
+]
+
+[assets]
+directory = "./dist"
+not_found_handling = "none"
+
+[observability]
+enabled = true
