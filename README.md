@@ -5,7 +5,7 @@
 # Tapedream
 
 <!-- BADGES:START -->
-![Vite 8.4.0](https://img.shields.io/badge/Vite-8.4.0-646cff?style=flat-square&logo=vite)
+![Vite 8.4.6](https://img.shields.io/badge/Vite-8.4.6-646cff?style=flat-square&logo=vite)
 [![Licence AGPL-3.0-or-later](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue?style=flat-square)](LICENSE.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
 <!-- BADGES:END -->
